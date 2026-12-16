@@ -1,4 +1,4 @@
-# برهان · Burhan
+# Burhan
 
 Judges his numbers with mathematics, and shows the arithmetic behind every number
 on the screen.
@@ -43,6 +43,37 @@ If PowerShell refuses to run the script, add
 above. If Python is missing, install it from python.org and run the command again;
 `install.ps1` opens that page for you and stops rather than pretending to succeed.
 
+## The window
+
+Double-click **Burhan.cmd** in the tool's folder, or the Burhan icon on the desktop.
+A page opens with two sides: on the left a form where you type one day's numbers and
+a list of the records you already have; on the right the judgments for the metric you
+pick, and every number in them is clickable. Click a number and the panel on the right
+shows its formula, your numbers substituted into it, the steps, and where every input
+came from.
+
+There are no commands in it. The buttons are Report, Settings, Update and Quit. The
+report button builds the same single HTML file the command line builds and opens it in
+a second tab.
+
+The window runs a small server on your own machine, on 127.0.0.1, with a token that is
+made fresh every time it starts, so nothing else on the machine or the network can drive
+it. It closes itself after an hour with no use.
+
+From a terminal, the same thing: `burhan ui`, or option 16 in run.bat.
+
+## Updating
+
+From the window: **Update**, then **Install it**. From the menu: option **15**. Either
+way it downloads the new version, checks the hash of every file, runs the new version's
+own self-test in a staging folder, and only then replaces the files, keeping the old
+ones in `data/backup-<version>-<time>`. Your records are in `data/` and are never
+touched by an update.
+
+An update from 1.0.1 brings the window with it: `burhan_ui.py`, `burhan_ui.html` and
+`Burhan.cmd` arrive in the same folder, so after updating, double-click `Burhan.cmd`.
+Nothing needs reinstalling.
+
 ## The first three things to do
 
 ```
@@ -79,7 +110,7 @@ update     check for a newer version and install it
 version    which version this is
 ```
 
-`run.bat` is the same list as a numbered menu.
+`run.bat` is the same list as a numbered menu, and item 16 opens the window.
 
 ## The six things a judgment can say
 
@@ -179,9 +210,61 @@ installed, so it works from that version rather than from a later one.
 burhan selftest
 ```
 
-prints one line per check and a final count, for example `69 of 69 passed`. Every
+prints one line per check and a final count, for example `76 of 76 passed`. Every
 check is a value known independently of this code. If the count is not complete,
 the tool is not in the state it claims to be in.
+
+## Working on the tool
+
+The tool itself needs Python 3.8 or newer and nothing else: no third-party packages, no
+Node, no browser. That is the whole runtime.
+
+The two test layers are:
+
+```
+python burhan.py selftest           the checks, each against a value from outside this code
+python -m unittest discover -s tests   the same plus end-to-end runs of every command
+```
+
+There is a third piece, `tests/browser.mjs`, which is not part of the suite and is not
+needed to use the tool: it opens the window in a real browser, clicks every control,
+checks what the page shows, and writes one screenshot per step. It needs its own
+tools:
+
+1. **Node 18 or newer** (`node --version`).
+2. **Chrome, Chromium or Edge installed.** It is found automatically: `$BURHAN_BROWSER`,
+   then `$PUPPETEER_EXECUTABLE_PATH`, then `$CHROME_PATH`, then the usual install
+   folders for the system (Program Files and `%LOCALAPPDATA%` on Windows,
+   `/Applications` on macOS, `/usr/bin` and `/opt` on Linux), then `PATH`. To point it
+   at one directly: `BURHAN_BROWSER=/path/to/chrome node tests/browser.mjs ...`.
+3. **puppeteer-core**, resolved the ordinary way from a `node_modules` folder in the
+   tool's own folder:
+
+```
+npm install --no-save puppeteer-core
+```
+
+`--no-save` keeps it out of any package file, and `.gitignore` keeps `node_modules`,
+the screenshots and the log out of the repository.
+
+Run it in two terminals, from the tool's folder:
+
+```
+python burhan_ui.py --no-browser          # prints: Burhan is open at http://127.0.0.1:PORT/?k=TOKEN
+node tests/browser.mjs "http://127.0.0.1:PORT/?k=TOKEN"
+```
+
+The URL is the one the server printed, token included; without the token the page
+refuses to answer. The screenshots and `log.txt` go to a fresh folder under the
+system's temporary directory unless you give a folder as the second argument, and the
+script prints the folder it used when it finishes:
+
+```
+node tests/browser.mjs "http://127.0.0.1:PORT/?k=TOKEN" shots
+```
+
+It exits 0 when every step passed, 1 when a step failed (the line says which), and 2
+when Node, the browser or puppeteer-core is missing.
 
 ## Files
 
@@ -198,6 +281,10 @@ the tool is not in the state it claims to be in.
 - `burhan_update.py` — the update path
 - `burhan_doctor.py` — the environment
 - `burhan_selftest.py` — the checks
+- `burhan_ui.py`, `burhan_ui.html` — the window: a local server and one page
+- `Burhan.cmd` — double-click to open the window
 - `install.ps1`, `install.py`, `run.bat` — installation and the menu
 - `tests/` — the same checks plus end-to-end runs of every command and of the
   update path
+- `tests/browser.mjs` — the window driven with real clicks in a real browser, one
+  screenshot per step; development evidence, needs Node and a browser of its own

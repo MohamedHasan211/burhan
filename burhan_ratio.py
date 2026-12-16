@@ -10,29 +10,35 @@ RATIOS = {
         "num": ["likes", "comments", "shares", "saves"],
         "den": "reach",
         "formula": "(likes + comments + shares + saves) / reach",
-        "kind": "proportion",
+        "kind": "ratio",
         "unit": "%",
-        "note": "Counts only what the platform reports on that post. A save and a "
-                "share are not weighted differently, because weighting them would "
-                "be my judgement rather than a measurement.",
+        "units": "events per account reached",
+        "note": "The top is a count of actions and the bottom a count of accounts: one "
+                "person can like, comment, share and save the same post, so this is a "
+                "descriptive rate, not a share of people, and it can go above one hundred "
+                "per cent.",
     },
     "save_rate": {
         "label": "Save rate",
         "num": ["saves"],
         "den": "reach",
         "formula": "saves / reach",
-        "kind": "proportion",
+        "kind": "ratio",
         "unit": "%",
-        "note": "",
+        "units": "saves per account reached",
+        "note": "Saves counted against accounts reached: descriptive, and it can go above "
+                "one hundred per cent if the two counts came from different places.",
     },
     "share_rate": {
         "label": "Share rate",
         "num": ["shares"],
         "den": "reach",
         "formula": "shares / reach",
-        "kind": "proportion",
+        "kind": "ratio",
         "unit": "%",
-        "note": "",
+        "units": "shares per account reached",
+        "note": "Shares counted against accounts reached: descriptive, not a share of "
+                "people.",
     },
     "reach_per_follower": {
         "label": "Reach per follower",
@@ -41,7 +47,7 @@ RATIOS = {
         "formula": "reach / followers",
         "kind": "ratio",
         "unit": "x",
-        "note": "Above 1 means the post reached more accounts than he has followers, "
+        "note": "Above one means the post reached more accounts than he has followers, "
                 "which only happens through sharing or recommendation.",
     },
     "booking_rate": {
@@ -49,9 +55,11 @@ RATIOS = {
         "num": ["bookings"],
         "den": "sessions",
         "formula": "bookings / sessions",
-        "kind": "proportion",
+        "kind": "ratio",
         "unit": "%",
-        "note": "",
+        "units": "bookings per session",
+        "note": "A session is a visit and a booking is a completed one: descriptive, and "
+                "only as comparable as his own definition of a session.",
     },
     "revenue_per_booking": {
         "label": "Revenue per booking",

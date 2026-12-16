@@ -18,7 +18,8 @@ import sys
 SHIP = ("burhan.py", "burhan_calc.py", "burhan_prob.py", "burhan_stats.py",
         "burhan_trend.py", "burhan_ratio.py", "burhan_store.py", "burhan_judge.py",
         "burhan_report.py", "burhan_update.py", "burhan_doctor.py", "burhan_selftest.py",
-        "run.bat", "install.ps1", "install.py", "README.md", "manifest.json")
+        "burhan_ui.py", "burhan_ui.html", "run.bat", "Burhan.cmd", "install.ps1", "install.py", "README.md",
+        "manifest.json")
 
 CMD_CONTENT = """@echo off
 chcp 65001 >nul
@@ -31,6 +32,32 @@ exec python3 "%s" "$@"
 """
 
 
+def shim_name(platform_name=None):
+    """What the `burhan` command is called inside the install folder.
+
+    Windows file names are case-insensitive, so a shim called burhan.cmd lands on top
+    of the Burhan.cmd that opens the window. Whichever is written last wins, and in a
+    fresh install the shim won: the 1,248-byte launcher became an 84-byte command shim
+    and the window could not be opened. The shim is therefore burhan.bat on Windows,
+    where BAT comes before CMD in PATHEXT so `burhan` still runs the command line, and
+    plain `burhan` everywhere else.
+    """
+    name = os.name if platform_name is None else platform_name
+    return "burhan.bat" if name == "nt" else "burhan"
+
+
+def case_collisions(names):
+    """Names that would be the same file on a case-insensitive filesystem."""
+    seen = {}
+    clashes = []
+    for name in names:
+        key = name.lower()
+        if key in seen and seen[key] != name:
+            clashes.append((seen[key], name))
+        seen.setdefault(key, name)
+    return clashes
+
+
 def default_target():
     if os.name == "nt":
         return os.path.join(os.environ.get("USERPROFILE", os.path.expanduser("~")), "burhan")
@@ -41,6 +68,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="install.py")
     parser.add_argument("--target")
     parser.add_argument("--no-path", action="store_true")
+    parser.add_argument("--no-shortcut", action="store_true")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
 
@@ -54,10 +82,20 @@ def main(argv=None):
         source = os.path.join(here, name)
         if not os.path.isfile(source):
             continue
-        shutil.copy2(source, os.path.join(target, name))
+        destination = os.path.join(target, name.replace("/", os.sep))
+        folder = os.path.dirname(destination)
+        if folder and not os.path.isdir(folder):
+            os.makedirs(folder)
+        shutil.copy2(source, destination)
         copied.append(name)
 
-    shim = os.path.join(target, "burhan.cmd" if os.name == "nt" else "burhan")
+
+    clashes = case_collisions(copied + [shim_name()])
+    if clashes:
+        print("refusing to install: these names are the same file on Windows: %s" %
+              ", ".join("%s and %s" % pair for pair in clashes))
+        return 1
+    shim = os.path.join(target, shim_name())
     if os.name == "nt":
         with open(shim, "w", encoding="utf-8", newline="\r\n") as fh:
             fh.write(CMD_CONTENT)
@@ -95,10 +133,48 @@ def main(argv=None):
     elif not args.no_path:
         print("add %s to PATH, or run %s directly." % (target, shim))
 
+    if not args.no_shortcut and os.name == "nt":
+        shortcut = make_shortcut(target, quiet=args.quiet)
+        if shortcut and not args.quiet:
+            print("desktop shortcut: %s" % shortcut)
+
     if not args.quiet:
         print("")
-        print("next:  burhan add --set reach=2200   then   burhan judge --all")
+        print("open it: double-click Burhan.cmd in %s, or the Burhan icon on the desktop." % target)
+        print("from a terminal:  burhan ui")
     return 0
+
+
+def make_shortcut(target, quiet=False):
+    """A desktop icon for the window, made with Windows' own shortcut object.
+
+    Best effort on purpose: if PowerShell refuses, the install still succeeded and
+    Burhan.cmd is right there to double-click. It never reports a shortcut it did not
+    see created.
+    """
+    if os.name != "nt":
+        return None
+    desktop = os.path.join(os.environ.get("USERPROFILE", os.path.expanduser("~")), "Desktop")
+    if not os.path.isdir(desktop):
+        return None
+    link = os.path.join(desktop, "Burhan.lnk")
+    cmd_path = os.path.join(target, "Burhan.cmd")
+    script = (
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('%s');"
+        "$s.TargetPath='%s';$s.WorkingDirectory='%s';"
+        "$s.IconLocation='%%SystemRoot%%\\System32\\shell32.dll,13';$s.Save()"
+        % (link.replace("'", "''"), cmd_path.replace("'", "''"),
+           target.replace("'", "''")))
+    try:
+        proc = subprocess.run(["powershell", "-NoProfile", "-Command", script],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+        if proc.returncode == 0 and os.path.isfile(link):
+            return link
+    except Exception:
+        pass
+    if not quiet:
+        print("could not make a desktop shortcut. Drag %s to the desktop yourself." % cmd_path)
+    return None
 
 
 if __name__ == "__main__":

@@ -192,7 +192,7 @@ def build(store, book, blocks, meta):
              '<meta name="viewport" content="width=device-width,initial-scale=1">',
              "<title>Burhan — every number with its calculation</title>",
              "<style>%s</style></head><body>" % CSS]
-    parts.append('<header class="top"><div class="brand">برهان <span>· Burhan</span></div>'
+    parts.append('<header class="top"><div class="brand">Burhan</div>'
                  '<div class="meta">v%s · generated %s · data file %s</div></header>' %
                  (esc(meta.get("version", "")), esc(meta.get("generated", "")),
                   esc(meta.get("data_path", ""))))
