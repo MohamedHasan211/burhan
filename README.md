@@ -1,4 +1,4 @@
-# برهان · Burhan
+# Burhan
 
 Judges his numbers with mathematics, and shows the arithmetic behind every number
 on the screen.

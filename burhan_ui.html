@@ -99,7 +99,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </head>
 <body>
 <header>
-  <div class="brand">برهان <span>· Burhan</span></div>
+  <div class="brand">Burhan</div>
   <button id="btn-report" class="primary">Report</button>
   <button id="btn-settings">Settings</button>
   <button id="btn-update">Update</button>
@@ -223,7 +223,7 @@ async function loadState() {
   STATE = await api("/api/state");
   el("path").textContent = "version " + STATE.version + " · data file " + STATE.data_path;
   document.querySelector("header .brand").innerHTML =
-    'برهان <span>· Burhan ' + esc(STATE.version) + '</span>';
+    'Burhan <span>' + esc(STATE.version) + '</span>';
   document.title = "Burhan " + STATE.version + " — his numbers, and the arithmetic";
   const dateInput = el("f-date");
   if (!dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
