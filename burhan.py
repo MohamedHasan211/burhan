@@ -34,7 +34,7 @@ import burhan_selftest
 import burhan_store as ST
 import burhan_update
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 
 STATE_MARK = {
     "measured": "·", "decided": "+", "noise": "~",
@@ -547,6 +547,13 @@ def cmd_update(args):
     return 0
 
 
+def cmd_ui(args):
+    import burhan_ui
+    burhan_ui.serve(port=args.port, data_path=args.data,
+                    open_browser=not args.no_browser)
+    return 0
+
+
 def cmd_version(args):
     say("burhan %s" % VERSION)
     say("python %s" % sys.version.split()[0])
@@ -668,6 +675,11 @@ def build_parser():
     p.add_argument("--check", action="store_true", help="only look")
     p.add_argument("--from", dest="from_dir", help="update from a folder instead of the network")
     p.set_defaults(func=cmd_update)
+
+    p = subs.add_parser("ui", help="open the window: numbers in, judgments out")
+    p.add_argument("--port", type=int, help="the port to listen on (default: any free one)")
+    p.add_argument("--no-browser", action="store_true", help="do not open the page")
+    p.set_defaults(func=cmd_ui)
 
     p = subs.add_parser("version", help="which version this is")
     p.set_defaults(func=cmd_version)

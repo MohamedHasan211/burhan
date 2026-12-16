@@ -5,11 +5,14 @@ count, or an identity that must hold whatever the implementation does. The count
 printed at the end is the honest measure of how much of the tool has been
 exercised on this machine, right now, in this install.
 """
+import io
+import json
 import math
 import os
 import re
 import shutil
 import tempfile
+import urllib.error
 
 import burhan_calc as C
 import burhan_judge as J
@@ -674,6 +677,46 @@ def _():
     result = U.apply("1.0.0", folder)
     assert not result["ok"] and "hash" in result["error"], result
     shutil.rmtree(folder, ignore_errors=True)
+
+
+# --------------------------------------------------------------------- window
+
+
+@check("the window's page sits next to the code and needs nothing from outside")
+def _():
+    page = os.path.join(os.path.dirname(os.path.abspath(__file__)), "burhan_ui.html")
+    assert os.path.isfile(page), "burhan_ui.html is missing"
+    text = io.open(page, encoding="utf-8").read()
+    assert "http://" not in text.replace("http://127.0.0.1", "")
+    assert "https://" not in text
+    assert "<script" in text
+
+
+@check("the window's server answers with the records it was given")
+def _():
+    import threading
+    import urllib.request
+    import burhan_ui
+    folder = tempfile.mkdtemp()
+    httpd, url = burhan_ui.make_server(0, os.path.join(folder, "burhan.json"))
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = "http://127.0.0.1:%d" % httpd.server_address[1]
+        token = url.split("k=")[1]
+        with urllib.request.urlopen(base + "/api/state?k=" + token, timeout=10) as response:
+            state = json.loads(response.read().decode("utf-8"))
+        assert state["version"], state
+        assert "metrics" in state and "records" in state
+        try:
+            urllib.request.urlopen(base + "/api/state", timeout=10)
+            raise AssertionError("the server answered without the token")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 403, exc.code
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 # ---------------------------------------------------------------------- shape

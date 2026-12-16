@@ -1,22 +1,25 @@
 {
  "files": {
-  "README.md": "270d2fc10767082c1a88bb2b47695cc25af8bc673a242edb97ced9f4b5b0fb57",
-  "burhan.py": "fb691b51618ddca503c54852261f51a0f34a292b6a2a59b9cafe3baef18cde6e",
+  "Burhan.cmd": "5f04512fff9afc5a933852cf4cd7e2ada6a31e53c03647bde345b2148ca3933a",
+  "README.md": "5940920f1f59507a67604480d8e62e5e3c8327253631af399f65d7b761c625a3",
+  "burhan.py": "3236f116c208cc48c96409ba5f7468356318a87d0dad90b8af1b00f57a74d185",
   "burhan_calc.py": "64b21fa93b34341cc3174c52d7e62da9e87da3a5dcf8e18316171746c06a2736",
   "burhan_doctor.py": "0ef27ed04a0633c422e670680c57ec24057852961e94a60d217cfb939fc17a20",
   "burhan_judge.py": "df3a7378557a4ef4a6d2ee25a3eb6d4de41448343af9a49ae97df82588eb1127",
   "burhan_prob.py": "c84da1482b3b9e4b5361d12d00334227fd263feb391e877842702a8613e5b0e1",
   "burhan_ratio.py": "598c157cd412e210daa086d912bb893a860ff2cd98ed7660de695de28ddba382",
   "burhan_report.py": "e1429f477af93d96e44dc1ecf58c1927d7a9550b96abf531bc52642ea26f5829",
-  "burhan_selftest.py": "47b087c8b8579e53739eb87554a9a5dde2e053d2f6f13d62fc8121ae77f219dc",
+  "burhan_selftest.py": "055c841aeece48025604d48dcd9b1d4e681b49809c46385627922349e162cb32",
   "burhan_stats.py": "877eba8ad5ae07519538f908d2606345af3b24757df5695d5e8c9eb49cc8c606",
   "burhan_store.py": "5dd4d28a6d3e844e43a9552853c55c6324c125dc7812dd42b45ee1ac116d068a",
   "burhan_trend.py": "977563246812846c4da39d298806b0e06d0bac7567cf730125503deb4632e686",
-  "burhan_update.py": "84a2dbdca3b42da686192a9145f135213faab4258643eec3ccd49cf7f84f9493",
+  "burhan_ui.html": "371f43357ce31a3d857d026fe4c442f61fd67a4828d2b3d5a1374232621d0550",
+  "burhan_ui.py": "6c9374fe988a4010bcaa9c055acc81f05983fe2fef81be2739b4d3c5d3342d23",
+  "burhan_update.py": "509e44440d653ff8950a8eb599511ac088cfc293ebc1320379cac540108c749b",
   "install.ps1": "c814884c75d0151eca544254eb792fa249820d1264e2d41262b8e854f8fc3631",
-  "install.py": "4b780bafbaff13497163ce0f28beebdaeb99ea95b978ea1fcecdd2d7015331bb",
-  "run.bat": "7976aa34709f7ac498f3263c60a36d452772f176bf109277481e09c18bcfc76b"
+  "install.py": "f6ee77c02e254ace028b301f247a175a1387731e5ce9c5d326dba33a7d0cdacd",
+  "run.bat": "c5b8c5f086a850f37f64c4b280c1dbcfcb0234f4319c59d7bbc0f9b3ca7b6645"
  },
- "notes": "windows: the manifest check writes bytes, and the console prints its own symbols",
- "version": "1.0.1"
+ "notes": "the window: numbers in, judgments out, every number clickable",
+ "version": "1.1.0"
 }
