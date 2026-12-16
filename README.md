@@ -256,10 +256,11 @@ node tests/browser.mjs "http://127.0.0.1:PORT/?k=TOKEN"
 
 The URL is the one the server printed, token included; without the token the page
 refuses to answer. The screenshots and `log.txt` go to a fresh folder under the
-system's temporary directory unless you give a folder as the second argument:
+system's temporary directory unless you give a folder as the second argument, and the
+script prints the folder it used when it finishes:
 
 ```
-node tests/browser.mjs "http://127.0.0.1:PORT/?k=TOKEN" /tmp/burhan-shots
+node tests/browser.mjs "http://127.0.0.1:PORT/?k=TOKEN" shots
 ```
 
 It exits 0 when every step passed, 1 when a step failed (the line says which), and 2
