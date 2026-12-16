@@ -27,6 +27,9 @@ jobs:
           "BURHAN_PREV=$prev" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "BURHAN_HOME=$(Join-Path $env:RUNNER_TEMP 'burhan-hop-data')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "BURHAN_UPDATE_BASE=https://raw.githubusercontent.com/MohamedHasan211/burhan/deliver-1.1.1/" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # GITHUB_ENV only reaches later steps, so set it here too, or the records
+          # land in the default store and the check looks at the wrong folder.
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-hop-data"
           python "$prev\burhan.py" add --date 2026-12-10 --platform tiktok --set reach=2200 --set likes=44
           if ($LASTEXITCODE -ne 0) { throw "could not add a record" }
           python "$prev\burhan.py" add --date 2026-12-11 --platform tiktok --set reach=2400 --set likes=51
