@@ -138,6 +138,7 @@ footer span{direction:ltr}
       <h2>Background worker <span class="muted" id="worker-state"></span></h2>
       <p id="worker-sentence">The worker reads the folder you choose even when this window is
         closed. It does the same reading this window does: one CSV file at a time.</p>
+      <p class="muted" id="worker-history"></p>
       <div class="row" style="margin:10px 0 4px">
         <input id="w-folder" dir="auto" style="flex:1"
                placeholder="the folder where the platform puts its CSV files">
@@ -461,6 +462,10 @@ function renderWorker(d) {
   el("worker-state").textContent = d.worker.state === "running" ? "running"
     : d.worker.state === "stopped" ? "stopped" : "unknown";
   el("worker-sentence").textContent = d.worker.sentence;
+  el("worker-history").textContent = d.worker.history || "";
+  // the buttons follow the state, so the wrong one cannot be pressed
+  el("w-start").disabled = d.worker.state === "running";
+  el("w-stop").disabled = d.worker.state !== "running";
   if (el("w-folder") !== document.activeElement) el("w-folder").value = d.folder.path || "";
   el("worker-body").innerHTML =
     workerBlock("What is waiting", d.waiting.sentence, d.waiting.items,

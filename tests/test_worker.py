@@ -173,8 +173,30 @@ class Worker(unittest.TestCase):
                                  "exit_code": -9, "backoff": 5,
                                  "reason": "the worker exited with -9"}) + "\n")
         state = self.describe()
-        self.assertIn("started again", state["worker"]["sentence"])
-        self.assertIn("-9", state["worker"]["sentence"])
+        self.assertEqual(state["worker"]["state"], "running")
+        # the current state stays in the sentence; the restart is history, and only history
+        self.assertNotIn("started again", state["worker"]["sentence"])
+        self.assertIn("The worker is running", state["worker"]["sentence"])
+        self.assertTrue(state["worker"]["history"].startswith("Earlier:"),
+                        state["worker"]["history"])
+        self.assertIn("killed by the system or by a stop signal (code -9)",
+                      state["worker"]["history"])
+
+    def test_a_stop_names_who_stopped_it_in_his_words(self):
+        self.csv("a.csv", 1)
+        self.run_once()
+        state = self.describe()
+        self.assertEqual(state["worker"]["state"], "stopped")
+        self.assertIn("The worker is stopped", state["worker"]["sentence"])
+        self.assertNotIn("running", state["worker"]["sentence"].lower())
+
+    def test_an_exit_code_is_written_as_words_and_the_number_is_kept(self):
+        self.assertEqual(burhan_status.exit_text(-9),
+                         "it was killed by the system or by a stop signal (code -9)")
+        self.assertEqual(burhan_status.exit_text(0), "it finished normally (code 0)")
+        self.assertEqual(burhan_status.exit_text(2), "it exited with an error (code 2)")
+        self.assertEqual(burhan_status.stop_text("asked to stop from the window"),
+                         "you stopped it from the window")
 
     def test_a_stop_line_says_why_it_stopped(self):
         self.csv("a.csv", 1)

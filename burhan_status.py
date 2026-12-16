@@ -21,6 +21,33 @@ import burhan_worker as W
 RECENT = 400
 
 
+def exit_text(code):
+    """An exit code said the way a person reads it, with the number kept in brackets."""
+    try:
+        number = int(code)
+    except (TypeError, ValueError):
+        return "it stopped for a reason this file cannot read (%s)" % code
+    if number == 0:
+        return "it finished normally (code 0)"
+    if number < 0:
+        return ("it was killed by the system or by a stop signal (code %d)" % number)
+    return "it exited with an error (code %d)" % number
+
+
+def stop_text(reason):
+    """Who or what stopped it, in his words."""
+    text = str(reason or "").strip()
+    if not text:
+        return "no reason was written"
+    if "asked to stop from the window" in text or "worker was asked to stop" in text:
+        return "you stopped it from the window"
+    if "one pass, as asked" in text:
+        return "it finished one pass, as asked"
+    if "stopped from a keyboard" in text:
+        return "it was stopped from the keyboard"
+    return text
+
+
 def read_log(path, limit=RECENT):
     lines = []
     try:
@@ -49,9 +76,10 @@ def _ago(text, now):
     if seconds < 0:
         return "at %s" % text
     if seconds < 60:
-        return "%d seconds ago" % seconds
+        return "1 second ago" if seconds == 1 else "%d seconds ago" % seconds
     if seconds < 3600:
-        return "%d minutes ago" % (seconds // 60)
+        minutes = seconds // 60
+        return "1 minute ago" if minutes == 1 else "%d minutes ago" % minutes
     if seconds < 86400:
         return "%d hours ago" % (seconds // 3600)
     return "%d days ago" % (seconds // 86400)
@@ -89,43 +117,46 @@ def describe(store, now=None):
         elif kind == "respawn":
             last_respawn = line
 
-    worker = {"state": "unknown", "sentence": "", "since": None, "pid": None,
-              "lock": bool(lock)}
+    worker = {"state": "unknown", "sentence": "", "history": "", "since": None,
+              "pid": None, "lock": bool(lock)}
     if not log:
         worker["sentence"] = ("The worker has never run here: there is no log beside the "
                               "data file yet. Nothing is being read in the background.")
     elif last_stop and (not last_heartbeat or (last_stop.get("ts") or "") >= (last_heartbeat.get("ts") or "")):
-        reason = last_stop.get("reason") or "no reason was written"
-        error = last_stop.get("error")
         worker["state"] = "stopped"
         worker["since"] = last_stop.get("ts")
-        worker["sentence"] = "The worker stopped %s: %s%s" % (
-            _ago(last_stop.get("ts"), now), reason,
-            " (at %s)" % error if error else "")
+        worker["sentence"] = "The worker is stopped. %s %s." % (
+            stop_text(last_stop.get("reason")).capitalize(),
+            _ago(last_stop.get("ts"), now))
+        if last_stop.get("error"):
+            worker["sentence"] += " It stopped at %s." % last_stop["error"]
     elif last_heartbeat:
         age = _age_seconds(last_heartbeat.get("ts"), now)
         if age is not None and age <= max(90, every * 3):
             worker["state"] = "running"
             worker["pid"] = last_heartbeat.get("pid")
             worker["since"] = last_start.get("ts") if last_start else last_heartbeat.get("ts")
-            worker["sentence"] = "The worker is running (pid %s), last check %s." % (
-                last_heartbeat.get("pid"), _ago(last_heartbeat.get("ts"), now))
+            worker["sentence"] = ("The worker is running (pid %s). Its last check was %s." %
+                                  (last_heartbeat.get("pid"),
+                                   _ago(last_heartbeat.get("ts"), now)))
         else:
             worker["state"] = "unknown"
             worker["sentence"] = (
-                "The worker has written nothing since %s, which is longer than it should "
-                "go quiet. It may have been killed, or the machine may have been asleep. "
-                "Start it again to be sure." % _ago(last_heartbeat.get("ts"), now))
+                "It is not known whether the worker is running: it has written nothing "
+                "since %s, which is longer than it should go quiet. It may have been "
+                "killed, or the machine may have been asleep." %
+                _ago(last_heartbeat.get("ts"), now))
     else:
-        worker["sentence"] = ("The log has no start line and no check-in, so the worker "
-                              "is neither running nor stopped as far as this file knows.")
+        worker["sentence"] = ("The log has no start line and no check-in, so whether the "
+                              "worker is running is unknown.")
 
+    # History is history: it never sits inside the sentence that says what is true now.
     if last_respawn:
-        if not worker["sentence"].rstrip().endswith("."):
-            worker["sentence"] = worker["sentence"].rstrip() + "."
-        worker["sentence"] += (" It was started again %s after it exited: %s." %
-                               (_ago(last_respawn.get("ts"), now),
-                                last_respawn.get("reason") or "no reason was written"))
+        backoff = last_respawn.get("backoff") or 0
+        worker["history"] = "Earlier: %s %s. It was started again %s after that." % (
+            exit_text(last_respawn.get("exit_code")),
+            _ago(last_respawn.get("ts"), now),
+            "straight away" if not backoff else "after %d seconds" % int(backoff))
 
     # ---------------------------------------------------------------- the folder
     folder_block = {"path": folder, "known": True, "sentence": "", "items": []}
@@ -157,8 +188,9 @@ def describe(store, now=None):
             waiting["items"].append({"name": name, "outcome": "waiting",
                                      "size": _human_size(size), "when": age})
         if waiting["items"]:
-            waiting["sentence"] = ("%d file(s) are waiting to be read, newest change first."
-                                   % len(waiting["items"]))
+            count = len(waiting["items"])
+            waiting["sentence"] = ("1 file is waiting to be read." if count == 1 else
+                                   "%d files are waiting to be read." % count)
         else:
             waiting["sentence"] = ("Nothing is waiting. Every CSV in that folder has "
                                    "already been read, or the folder is empty.")
@@ -175,7 +207,9 @@ def describe(store, now=None):
         running["items"].append({"name": name, "outcome": "being read",
                                  "when": _ago(line.get("ts"), now)})
     if running["items"]:
-        running["sentence"] = "%d file(s) are being read right now." % len(running["items"])
+        count = len(running["items"])
+        running["sentence"] = ("1 file is being read right now." if count == 1 else
+                               "%d files are being read right now." % count)
     else:
         running["sentence"] = "Nothing is being read at this moment."
 
