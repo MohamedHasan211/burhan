@@ -1,0 +1,124 @@
+name: hop-111
+
+# Proves the hop his tool will actually make: a 1.0.1 folder, his two records,
+# the 1.0.1 updater, and the network base set to the delivery branch's raw URL
+# (the same code path his tool takes, with the branch standing in for main).
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  hop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: the 1.0.1 folder he has today, with his two records
+        shell: pwsh
+        run: |
+          $prev = Join-Path $env:RUNNER_TEMP "Burhan 1.0.1 Folder"
+          git worktree add "$prev" f5be760af239
+          if ($LASTEXITCODE -ne 0) { throw "could not check out 1.0.1" }
+          "BURHAN_PREV=$prev" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BURHAN_HOME=$(Join-Path $env:RUNNER_TEMP 'burhan-hop-data')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BURHAN_UPDATE_BASE=https://raw.githubusercontent.com/MohamedHasan211/burhan/deliver-1.1.1/" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          python "$prev\burhan.py" add --date 2026-12-10 --platform tiktok --set reach=2200 --set likes=44
+          if ($LASTEXITCODE -ne 0) { throw "could not add a record" }
+          python "$prev\burhan.py" add --date 2026-12-11 --platform tiktok --set reach=2400 --set likes=51
+          if ($LASTEXITCODE -ne 0) { throw "could not add a record" }
+          Write-Host "the 1.0.1 folder: $((Get-ChildItem $prev -File).Count) files"
+          Write-Host "before the update it holds: $((Get-ChildItem $prev -File | ForEach-Object Name) -join ', ')"
+      - name: what the 1.0.1 tool sees over the network, before it changes anything
+        shell: pwsh
+        run: |
+          Write-Host "base: $env:BURHAN_UPDATE_BASE"
+          $out = python "$env:BURHAN_PREV\burhan.py" update --check 2>&1 | Out-String
+          Write-Host "--- burhan update --check ---"
+          Write-Host $out
+          if ($out -notmatch "installed: 1\.0\.1") { throw "the tool is not the 1.0.1 he has" }
+          if ($out -notmatch "available: 1\.1\.1") { throw "the tool does not see 1.1.1 at that base" }
+      - name: the 1.0.1 updater installs the delivered tree over the network
+        shell: pwsh
+        run: |
+          $out = python "$env:BURHAN_PREV\burhan.py" update 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host "--- burhan update ---"
+          Write-Host $out
+          Write-Host "exit code: $code"
+          if ($code -ne 0) { throw "the 1.0.1 updater refused the delivered tree (exit $code)" }
+          if ($out -notmatch "updated from 1\.0\.1 to 1\.1\.1") { throw "the update line is not the expected one" }
+          if ($out -notmatch "every downloaded file matched its hash") { throw "the updater did not confirm the hashes" }
+      - name: the folder is 1.1.1, matches the manifest file for file, and his records are intact
+        shell: pwsh
+        run: |
+          $version = (python "$env:BURHAN_PREV\burhan.py" version | Select-Object -First 1)
+          Write-Host "after the upgrade: $version"
+          if ($version -notmatch "1\.1\.1") { throw "the upgrade did not land: $version" }
+          foreach ($f in @("burhan_ui.py", "burhan_ui.html", "Burhan.cmd")) {
+            if (-not (Test-Path (Join-Path $env:BURHAN_PREV $f))) { throw "$f did not arrive in the upgrade" }
+          }
+          $manifest = Invoke-RestMethod -Uri ($env:BURHAN_UPDATE_BASE + "manifest.json")
+          $names = @($manifest.files.PSObject.Properties.Name)
+          Write-Host "manifest at the base: version $($manifest.version), $($names.Count) files"
+          $bad = @()
+          foreach ($p in $manifest.files.PSObject.Properties) {
+            $path = Join-Path $env:BURHAN_PREV $p.Name
+            if (-not (Test-Path $path)) { $bad += "missing $($p.Name)"; continue }
+            $h = (Get-FileHash $path -Algorithm SHA256).Hash.ToLower()
+            if ($h -ne $p.Value) { $bad += "hash $($p.Name)" }
+          }
+          Write-Host "checked $($names.Count) files against the manifest, bad: $($bad.Count)"
+          if ($bad.Count -gt 0) { throw ("the upgraded folder does not match the manifest: " + ($bad -join "; ")) }
+          $got = (Get-FileHash (Join-Path $env:BURHAN_PREV "Burhan.cmd") -Algorithm SHA256).Hash.ToLower()
+          Write-Host "launcher: $((Get-Item (Join-Path $env:BURHAN_PREV 'Burhan.cmd')).Length) bytes, sha256 $got"
+          $list = python "$env:BURHAN_PREV\burhan.py" list | Out-String
+          Write-Host "--- his records after the upgrade ---"
+          Write-Host $list
+          if ($list -notmatch "2,200") { throw "his 2,200 record is gone" }
+          if ($list -notmatch "2,400") { throw "his 2,400 record is gone" }
+          $backup = Get-ChildItem (Join-Path $env:BURHAN_PREV "data") -Filter "backup-1.0.1-*"
+          if (-not $backup) { throw "the upgrade kept no backup of what it replaced" }
+          Write-Host "backup kept: $($backup.Name) with $((Get-ChildItem $backup.FullName -File).Count) files: $((Get-ChildItem $backup.FullName -File | ForEach-Object Name) -join ', ')"
+          $localManifest = (Get-Content (Join-Path $env:BURHAN_PREV "manifest.json") -Raw | ConvertFrom-Json).version
+          Write-Host "the folder's own manifest.json still says version $localManifest (an update does not replace it)"
+      - name: the exact list of files the updater fetched
+        shell: pwsh
+        run: |
+          $second = Join-Path $env:RUNNER_TEMP "Burhan 1.0.1 Second"
+          git worktree add "$second" f5be760af239
+          if ($LASTEXITCODE -ne 0) { throw "could not check out a second 1.0.1" }
+          Push-Location $second
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-hop-data-second"
+          $out = python -c "import json,burhan_update;r=burhan_update.apply('1.0.1','https://raw.githubusercontent.com/MohamedHasan211/burhan/deliver-1.1.1/');print(json.dumps({k:r[k] for k in ('ok','changed','files','message') if k in r},indent=1,sort_keys=True))" 2>&1 | Out-String
+          Pop-Location
+          Write-Host "--- what the same updater call reports ---"
+          Write-Host $out
+          if ($out -notmatch '"ok": true') { throw "the second copy did not apply the update" }
+      - name: the window opens from the upgraded folder
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "burhan-hop-ui.log"
+          $env:BURHAN_UI_PORT = "8803"
+          $env:BURHAN_UI_LOG = $log
+          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
+          & $cmd /c "`"$(Join-Path $env:BURHAN_PREV 'Burhan.cmd')`""
+          Write-Host "cmd /c exit code: $LASTEXITCODE"
+          $url = $null
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
+          }
+          Write-Host "--- launcher log ---"
+          if (Test-Path $log) { Get-Content $log } else { Write-Host "(no window log)" }
+          if (-not $url) { throw "the window did not open from the upgraded folder" }
+          Write-Host "window at $url"
+          $state = Invoke-RestMethod -Uri ($url -replace "/\?k=", "/api/state?k=")
+          Write-Host "window version $($state.version), records $($state.records.Count)"
+          if ($state.version -notmatch "1\.1\.1") { throw "the window is not the upgraded version" }
+          if ($state.records.Count -ne 2) { throw "the window does not see his two records" }
+          Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
