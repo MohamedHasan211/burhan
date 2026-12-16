@@ -366,3 +366,152 @@ jobs:
         shell: pwsh
         run: |
           Get-Process pythonw,python -ErrorAction SilentlyContinue | Stop-Process -Force
+
+  worker-on-windows:
+    # The background worker, proven on Windows: the real app from the installed folder with
+    # no console, the worker started from the panel, the window closed, a file read while it
+    # was closed, a stop that names the window, and a kill that is respawned and recorded.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: the suite
+        run: python -m unittest discover -s tests -v
+      - name: the browser test's own dependency
+        shell: pwsh
+        run: |
+          npm install --no-save puppeteer-core
+          if ($LASTEXITCODE -ne 0) { throw "puppeteer-core did not install" }
+      - name: install into a folder with a space in its name
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:USERPROFILE "Burhan Worker Folder"
+          python install.py --target "$target" --no-path
+          if ($LASTEXITCODE -ne 0) { throw "install failed" }
+          $exports = Join-Path $env:RUNNER_TEMP "worker exports"
+          New-Item -ItemType Directory -Force -Path $exports | Out-Null
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-worker-data"
+          New-Item -ItemType Directory -Force -Path $env:BURHAN_HOME | Out-Null
+          python -c "import burhan_store as ST; s=ST.Store().load(); s.set_setting('watch_every', 5); s.save()"
+          "date,platform,reach,likes`n2026-12-05,tiktok,2100,48`n" | Out-File -FilePath (Join-Path $exports "first.csv") -Encoding utf8
+          "BURHAN_TARGET=$target" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BURHAN_EXPORTS=$exports" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: open the window and start the worker from the panel
+        shell: pwsh
+        run: |
+          $target = $env:BURHAN_TARGET
+          $log = Join-Path $env:RUNNER_TEMP "burhan-worker-ui.log"
+          $env:BURHAN_UI_PORT = "8811"
+          $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_START_LOG = Join-Path $env:TEMP "burhan-start.log"
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-worker-data"
+          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
+          & $cmd /c "`"$(Join-Path $target 'Burhan.cmd')`""
+          $url = $null
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
+          }
+          if (-not $url) { throw "the window did not open: no url in the log" }
+          $shots = Join-Path $env:RUNNER_TEMP "worker-shots"
+          node tests/worker-panel.mjs start "$url" "$env:BURHAN_EXPORTS" "$shots"
+          if ($LASTEXITCODE -ne 0) { throw "the panel did not start the worker" }
+      - name: a file is read with the window closed
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:BURHAN_HOME "burhan.json"
+          "date,platform,reach,likes`n2026-12-06,tiktok,2250,52`n2026-12-07,tiktok,2310,55`n" |
+            Out-File -FilePath (Join-Path $env:BURHAN_EXPORTS "second.csv") -Encoding utf8
+          $count = 0
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 1
+            if (Test-Path $data) {
+              $count = (python -c "import json,sys; print(len(json.load(open(sys.argv[1]))['rows']))" "$data")
+              if ([int]$count -ge 3) { break }
+            }
+          }
+          Write-Host "records in the store after the window was closed: $count"
+          if ([int]$count -lt 3) { throw "the worker did not read the second file while the window was closed" }
+          $lines = Get-Content (Join-Path $env:BURHAN_HOME "worker.log")
+          $read = $lines | Where-Object { $_ -match '"name": "second.csv"' -and $_ -match '"outcome": "read"' }
+          if (-not $read) { throw "no item-end line reading second.csv" }
+          Write-Host "read line: $read"
+      - name: the panel shows it, then the stop names the window
+        shell: pwsh
+        run: |
+          $target = $env:BURHAN_TARGET
+          $log = Join-Path $env:RUNNER_TEMP "burhan-worker-ui2.log"
+          $env:BURHAN_UI_PORT = "8812"
+          $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-worker-data"
+          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
+          & $cmd /c "`"$(Join-Path $target 'Burhan.cmd')`""
+          $url = $null
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
+          }
+          if (-not $url) { throw "the window did not open the second time" }
+          node tests/worker-panel.mjs after "$url" (Join-Path $env:RUNNER_TEMP "worker-shots")
+          if ($LASTEXITCODE -ne 0) { throw "the panel did not show the read or did not stop the worker" }
+          $lines = Get-Content (Join-Path $env:BURHAN_HOME "worker.log")
+          $stop = $lines | Where-Object { $_ -match '"kind": "stop"' -and $_ -match 'asked to stop from the window' }
+          if (-not $stop) { throw "no stop line naming the window" }
+          Write-Host "stop line: $stop"
+      - name: a killed worker is started again, and the log says why
+        shell: pwsh
+        run: |
+          $target = $env:BURHAN_TARGET
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-worker-data"
+          # start it again from the panel, then kill the worker itself: the supervisor must
+          # write the respawn line with the exit code
+          $log = Join-Path $env:RUNNER_TEMP "burhan-worker-ui3.log"
+          $env:BURHAN_UI_PORT = "8813"
+          $env:BURHAN_UI_LOG = $log
+          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
+          & $cmd /c "`"$(Join-Path $target 'Burhan.cmd')`""
+          $url = $null
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
+          }
+          if (-not $url) { throw "the window did not open the third time" }
+          node tests/worker-panel.mjs start "$url" "$env:BURHAN_EXPORTS" (Join-Path $env:RUNNER_TEMP "worker-shots")
+          if ($LASTEXITCODE -ne 0) { throw "the worker did not start again" }
+          $lock = Join-Path $env:BURHAN_HOME "worker.lock"
+          if (-not (Test-Path $lock)) { throw "there is no worker.lock to read the pid from" }
+          $pid = (Get-Content $lock -Raw | ConvertFrom-Json).pid
+          Write-Host "killing the worker, pid $pid"
+          Stop-Process -Id $pid -Force
+          $respawn = $null
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 1
+            $respawn = Get-Content (Join-Path $env:BURHAN_HOME "worker.log") |
+              Where-Object { $_ -match '"kind": "respawn"' } | Select-Object -Last 1
+            if ($respawn) { break }
+          }
+          if (-not $respawn) { throw "the worker was killed and nothing was written about it" }
+          Write-Host "respawn line: $respawn"
+          if ($respawn -notmatch "exit_code") { throw "the respawn line carries no exit code" }
+      - name: the logs and the screenshots, whatever happened
+        if: always()
+        shell: pwsh
+        run: |
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-worker-data"
+          foreach ($name in @("worker.log", "burhan.json")) {
+            $path = Join-Path $env:BURHAN_HOME $name
+            Write-Host "--- $name ---"
+            if (Test-Path $path) { Get-Content $path } else { Write-Host "(missing: $path)" }
+          }
+          Write-Host "--- launcher log ---"
+          $start = Join-Path $env:TEMP "burhan-start.log"
+          if (Test-Path $start) { Get-Content $start }
+          Get-Process pythonw,python -ErrorAction SilentlyContinue | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: worker-shots-windows
+          path: ${{ runner.temp }}/worker-shots
+          if-no-files-found: warn
