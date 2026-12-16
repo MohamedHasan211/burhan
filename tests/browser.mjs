@@ -83,6 +83,19 @@ const cards = await page.$$eval(".card", (els) => els.map((e) => e.querySelector
   e.querySelector(".chip").innerText + "]"));
 say("  cards: " + cards.join(" | "));
 if (cards.length < 4) fail("expected several judgment cards, got " + cards.length);
+const groups = await page.$$eval("h2.group", (hs) => hs.map((h) => h.innerText));
+say("  sections on the page: " + groups.join(" | "));
+if (!groups.some((g) => g.includes("tiktok"))) fail("no per-platform section for tiktok");
+if (!groups.some((g) => g.includes("facebook"))) fail("no per-platform section for facebook");
+if (!groups.some((g) => g.includes("Across platforms"))) fail("the platforms are never compared");
+const trendTexts = await page.$$eval(".card", (els) => els.filter((e) =>
+  e.querySelector("h3") && e.querySelector("h3").innerText === "Trend").map((e) => e.innerText));
+say("  trend cards: " + trendTexts.length);
+for (const t of trendTexts) {
+  const counts = [...t.matchAll(/Across (\d+) records|(\d+) records cannot/g)].map((m) => m[1] || m[2]);
+  say("    trend card says: " + t.split("\n").slice(1, 3).join(" / ").slice(0, 120));
+  if (!counts.length) fail("a trend card that does not state its own count");
+}
 await shot("03-judgments");
 
 say("5. opening a calculation by clicking a number");

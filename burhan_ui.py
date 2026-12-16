@@ -104,6 +104,8 @@ class App(object):
         store = self._reload()
         values = {}
         for key, value in (payload.get("values") or {}).items():
+            if not isinstance(key, str) or len(key) > 60:
+                raise ValueError("a metric name has to be a short word or phrase")
             if value is None or value == "":
                 continue
             try:
@@ -165,6 +167,13 @@ class App(object):
 
     # -------------------------------------------------------------- judge
     def judge(self, metric, platform):
+        """Judgments for one metric, and never a line drawn through two platforms.
+
+        Reach on TikTok and reach on Facebook are two populations. When he has not
+        picked a platform, the answer is one group of cards per platform, each on its
+        own records, plus comparisons between them. A pooled trend is not offered,
+        because it would be a trend of neither.
+        """
         store = self._reload()
         settings = store.settings()
         alpha = settings.get("alpha", 0.05)
@@ -172,37 +181,51 @@ class App(object):
         if metric not in store.metrics_used() and metric not in ST.DEFAULT_METRICS:
             raise ValueError("no such metric: %s" % metric)
         if not store.rows(metric):
-            return {"label": store.label(metric), "cards": [], "calcs": {},
-                    "empty": True}
+            return {"label": store.label(metric), "groups": [], "comparisons": [],
+                    "calcs": {}, "empty": True}
         book = C.Book(mode="html")
-        cards = []
         platforms = store.platforms(metric)
-        if platform is None and len(platforms) > 1:
-            judged = J.judge_metric(store, metric, book, alpha, power, None)
-            cards.extend(judged["judgments"])
-            for other in platforms[1:]:
-                cards.append(("Across platforms: %s against %s" %
-                              (other or "no platform", platforms[0] or "no platform"),
-                              J.compare_platforms(store, metric, other, platforms[0],
-                                                  book, alpha, power)))
+        if platform is not None:
+            targets = [platform]
+        elif len(platforms) == 1:
+            targets = platforms
         else:
-            judged = J.judge_metric(store, metric, book, alpha, power, platform)
-            cards.extend(judged["judgments"])
-        out = []
-        for title, judgment in cards:
-            out.append({
-                "title": title,
-                "state": judgment["state"],
-                "state_label": judgment["state_label"],
-                "headline": judgment["headline"],
-                "detail": judgment["detail"],
-                "caveats": judgment["caveats"],
-                "what": judgment["what_would_change"],
-                "calcs": judgment["calcs"],
+            targets = platforms
+        groups = []
+        for target in targets:
+            judged = J.judge_metric(store, metric, book, alpha, power, target)
+            groups.append({
+                "platform": target,
+                "label": store.label(metric) + (" · %s" % (target or "no platform")),
+                "cards": [self._card(title, judgment)
+                          for title, judgment in judged["judgments"]],
             })
+        comparisons = []
+        if platform is None and len(platforms) > 1:
+            base = platforms[0]
+            for other in platforms[1:]:
+                judgment = J.compare_platforms(store, metric, other, base, book, alpha, power)
+                comparisons.append(self._card(
+                    "Across platforms: %s against %s" % (other or "no platform",
+                                                         base or "no platform"),
+                    judgment))
         calcs = {calc["id"]: calc for calc in book.as_list()}
-        return {"label": store.label(metric), "cards": out, "calcs": calcs,
+        return {"label": store.label(metric), "groups": groups,
+                "comparisons": comparisons, "calcs": calcs,
                 "platform": platform, "platforms": platforms}
+
+    @staticmethod
+    def _card(title, judgment):
+        return {
+            "title": title,
+            "state": judgment["state"],
+            "state_label": judgment["state_label"],
+            "headline": judgment["headline"],
+            "detail": judgment["detail"],
+            "caveats": judgment["caveats"],
+            "what": judgment["what_would_change"],
+            "calcs": judgment["calcs"],
+        }
 
     # ------------------------------------------------------------- report
     def report(self):
@@ -283,6 +306,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         try:
             self.wfile.write(data)
@@ -294,6 +320,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _authorised(self, query):
         app = self.server.app
+        # A local server that answers to any Host name can be reached by a page that
+        # points its own name at 127.0.0.1. Only the two names this window is opened
+        # under are answered.
+        host = (self.headers.get("Host") or "").split(":")[0]
+        if host not in ("127.0.0.1", "localhost", "[::1]"):
+            return False
         token = (query.get("k") or [None])[0]
         origin = self.headers.get("Origin")
         if origin and origin not in ("http://127.0.0.1:%d" % self.server.server_address[1],
@@ -301,10 +333,16 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return token == app.token
 
+    MAX_BODY = 2 * 1024 * 1024
+
     def _body(self):
         length = int(self.headers.get("Content-Length") or 0)
         if not length:
             return {}
+        if length > self.MAX_BODY:
+            self.close_connection = True
+            raise ValueError("that request is too large: %d bytes, the limit is %d"
+                             % (length, self.MAX_BODY))
         raw = self.rfile.read(length)
         try:
             return json.loads(raw.decode("utf-8"))
@@ -403,6 +441,14 @@ def serve(port=None, data_path=None, open_browser=True, quiet=False):
                 return
 
     threading.Thread(target=idle_watch, daemon=True).start()
+    log_path = os.environ.get("BURHAN_UI_LOG")
+    if log_path:
+        try:
+            with open(log_path, "a", encoding="utf-8") as fh:
+                fh.write(url + "\n")
+                fh.flush()
+        except OSError:
+            pass
     if not quiet:
         print("Burhan is open at %s" % url)
         print("Data file: %s" % app.store.path)

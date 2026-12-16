@@ -2,7 +2,6 @@ name: tests
 
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -34,3 +33,47 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: the report builds and every number on it carries a calculation
         run: python burhan.py demo
+
+  window-on-windows:
+    # The launcher is a .cmd file that starts pythonw with no console, so this job
+    # installs into a folder with a space in its name, runs the launcher itself, and
+    # then talks to the server the launcher started.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install into a folder with a space in its name
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:USERPROFILE "Burhan Test Folder"
+          python install.py --target "$target" --no-path
+          if ($LASTEXITCODE -ne 0) { throw "install failed" }
+          "BURHAN_TARGET=$target" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: open the window with the shipped launcher
+        shell: pwsh
+        run: |
+          $target = $env:BURHAN_TARGET
+          $log = Join-Path $env:RUNNER_TEMP "burhan-ui.log"
+          $env:BURHAN_UI_PORT = "8799"
+          $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-data"
+          Start-Process -FilePath (Join-Path $target "Burhan.cmd") -WorkingDirectory $target
+          $url = $null
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
+          }
+          if (-not $url) { throw "the launcher never opened the window: no url in the log" }
+          "the launcher opened: $url" | Write-Host
+          $state = Invoke-RestMethod -Uri ($url -replace "/\?k=", "/api/state?k=")
+          Write-Host "version $($state.version), records $($state.records.Count)"
+          if (-not $state.version) { throw "the window answered without a version" }
+          $page = Invoke-WebRequest -Uri $url -UseBasicParsing
+          if ($page.Content -notmatch "Burhan") { throw "the page did not load" }
+      - name: close the window
+        shell: pwsh
+        run: |
+          Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
+          Write-Host "closed"

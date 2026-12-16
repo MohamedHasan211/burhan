@@ -118,13 +118,39 @@ class Window(unittest.TestCase):
         status, body = self.get("/api/judge?metric=reach")
         self.assertEqual(status, 200)
         judged = json.loads(body)
-        self.assertGreaterEqual(len(judged["cards"]), 4)
-        for card in judged["cards"]:
+        cards = [card for group in judged["groups"] for card in group["cards"]]
+        cards += judged["comparisons"]
+        self.assertGreaterEqual(len(cards), 4)
+        for card in cards:
             for calc_id in card["calcs"]:
                 self.assertIn(calc_id, judged["calcs"])
-            for mentioned in re.findall(r'data-c="(c\\d+)"', card["detail"]):
+            for mentioned in re.findall(r'data-c="(c\d+)"', card["detail"]):
                 self.assertIn(mentioned, judged["calcs"],
                               "the card mentions %s but sends no calculation for it" % mentioned)
+
+    def test_no_card_is_drawn_across_two_platforms(self):
+        self.seed(12)
+        judged = json.loads(self.get("/api/judge?metric=reach")[1])
+        self.assertEqual(len(judged["groups"]), 2, [g["platform"] for g in judged["groups"]])
+        for group in judged["groups"]:
+            for card in group["cards"]:
+                self.assertNotIn("Across", card["headline"])
+        trends = [c for g in judged["groups"] for c in g["cards"] if c["title"] == "Trend"]
+        self.assertTrue(trends)
+        self.assertTrue(judged["comparisons"], "the platforms are never compared")
+
+    def test_a_small_platform_is_never_given_a_borrowed_trend(self):
+        for i in range(9):
+            self.post("/api/add", {"date": "2026-12-%02d" % (i + 1), "platform": "tiktok",
+                                   "values": {"reach": 1800 + i * 120}})
+        for i in range(4):
+            self.post("/api/add", {"date": "2026-12-%02d" % (i + 1), "platform": "facebook",
+                                   "values": {"reach": 1600 + i * 10}})
+        judged = json.loads(self.get("/api/judge?metric=reach")[1])
+        small = [g for g in judged["groups"] if g["platform"] == "facebook"][0]
+        trend = [c for c in small["cards"] if c["title"] == "Trend"][0]
+        self.assertEqual(trend["state"], "impossible", trend["headline"])
+        self.assertIn("cannot decide", trend["headline"])
 
     def test_judging_one_platform_leaves_the_other_out(self):
         self.seed(12)
@@ -178,6 +204,57 @@ class Window(unittest.TestCase):
         finally:
             os.environ.pop("BURHAN_UPDATE_BASE", None)
             shutil.rmtree(folder, ignore_errors=True)
+
+    def test_a_request_for_another_host_name_is_refused(self):
+        """A page can point its own name at 127.0.0.1; only the two names this window
+        is opened under are answered."""
+        request = urllib.request.Request(self.base + "/api/state?k=" + self.token,
+                                         headers={"Host": "evil.example.com"})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=10)
+        self.assertEqual(caught.exception.code, 403)
+
+    def test_the_page_cannot_be_framed_or_referred_from(self):
+        import http.client
+        conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
+        conn.request("GET", "/?k=" + self.token)
+        response = conn.getresponse()
+        response.read()
+        self.assertEqual(response.getheader("X-Frame-Options"), "DENY")
+        self.assertEqual(response.getheader("Referrer-Policy"), "no-referrer")
+        self.assertEqual(response.getheader("X-Content-Type-Options"), "nosniff")
+        conn.close()
+
+    def test_an_enormous_body_is_refused_before_it_is_read(self):
+        """The declared length is checked first, so the server never buffers three
+        megabytes to find out it did not want them."""
+        import http.client
+        conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
+        conn.putrequest("POST", "/api/add?k=" + self.token)
+        conn.putheader("Content-Type", "application/json")
+        conn.putheader("Content-Length", str(3 * 1024 * 1024))
+        conn.endheaders()
+        conn.send(b'{"values": {"reach": 1}}')
+        response = conn.getresponse()
+        body = json.loads(response.read().decode("utf-8"))
+        self.assertEqual(response.status, 400)
+        self.assertIn("too large", body["error"])
+        conn.close()
+
+    def test_a_metric_name_that_is_a_paragraph_is_refused(self):
+        status, body = self.post("/api/add", {"date": "2026-12-01",
+                                              "values": {"x" * 200: 5}})
+        self.assertEqual(status, 400)
+        self.assertIn("short word", body["error"])
+
+    def test_his_text_is_shown_as_text_and_never_as_markup(self):
+        self.post("/api/add", {"date": "2026-12-01", "platform": "<b>bold</b>",
+                               "values": {"reach": 2200}})
+        state = json.loads(self.get("/api/state")[1])
+        self.assertEqual(state["records"][0]["platform"], "<b>bold</b>")
+        # the page escapes it; the served state must never carry a rendered tag
+        html = self.get("/")[1]
+        self.assertIn("esc(", html)
 
     def test_quit_answers(self):
         status, body = self.post("/api/quit", {})

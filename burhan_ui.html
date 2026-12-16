@@ -41,6 +41,7 @@ button.ghost:hover{background:#f3f4f6}
  font:inherit;font-size:13px;cursor:pointer}
 .chip-btn[aria-pressed="true"]{background:#111827;color:#fff;border-color:#111827}
 .chip-btn small{opacity:.6;margin-left:4px}
+.group{font-size:16px;margin:18px 0 6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .card{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--grey);
  border-radius:10px;padding:13px 15px;margin:10px 0}
 .card.decided{border-left-color:var(--green)} .card.noise{border-left-color:var(--amber)}
@@ -80,6 +81,8 @@ td.date{white-space:nowrap;font-variant-numeric:tabular-nums}
 .sub{font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#374151;direction:ltr;
  overflow-x:auto;padding:0 2px}
 ol.steps{padding-left:20px;font-size:13px} ol.steps code{color:#374151}
+footer{padding:6px 20px 26px;color:#9ca3af;font-size:12px}
+footer span{direction:ltr}
 #status{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111827;color:#fff;
  padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30}
 #status.show{opacity:1}
@@ -98,7 +101,7 @@ ol.steps{padding-left:20px;font-size:13px} ol.steps code{color:#374151}
   <button id="btn-settings">Settings</button>
   <button id="btn-update">Update</button>
   <button id="btn-quit">Quit</button>
-  <div class="path" id="path"></div>
+
 </header>
 
 <main>
@@ -114,7 +117,7 @@ ol.steps{padding-left:20px;font-size:13px} ol.steps code{color:#374151}
       </div>
       <div class="grid" id="metric-inputs"></div>
       <label for="f-note">Note (optional)</label>
-      <input id="f-note" placeholder="what was different about this one" dir="auto">
+      <input id="f-note" placeholder="إيه اللي كان مختلف في اليوم ده؟" dir="auto">
       <div class="row" style="margin-top:12px">
         <button class="act" id="btn-add">Add record</button>
         <span class="muted" id="add-hint">Empty fields are not recorded.</span>
@@ -176,6 +179,8 @@ ol.steps{padding-left:20px;font-size:13px} ol.steps code{color:#374151}
     <button class="ghost" data-close="import-panel">Cancel</button></div>
 </div>
 
+<footer id="foot"><span id="path"></span></footer>
+
 <div id="status"></div>
 
 <script>
@@ -200,7 +205,9 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&am
 
 async function loadState() {
   STATE = await api("/api/state");
-  el("path").textContent = STATE.data_path;
+  el("path").textContent = "version " + STATE.version + " · data file " + STATE.data_path;
+  document.querySelector("header .brand").innerHTML =
+    'برهان <span>· Burhan ' + esc(STATE.version) + '</span>';
   document.title = "Burhan " + STATE.version + " — his numbers, and the arithmetic";
   const dateInput = el("f-date");
   if (!dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
@@ -255,7 +262,15 @@ async function loadJudge() {
       el("cards").innerHTML = `<div class="empty">No records for ${esc(data.label)} yet.</div>`;
       return;
     }
-    el("cards").innerHTML = data.cards.map(cardHTML).join("");
+    let html = (data.groups || []).map(g =>
+      `<h2 class="group">${esc(g.label)}</h2>` + g.cards.map(cardHTML).join("")).join("");
+    if ((data.comparisons || []).length) {
+      html += `<h2 class="group">Across platforms</h2>` +
+        `<p class="muted" style="margin:0 0 6px">Different populations, different scales: ` +
+        `compared with each other rather than fitted with one line.</p>` +
+        data.comparisons.map(cardHTML).join("");
+    }
+    el("cards").innerHTML = html;
   } catch (e) { status(e.message, true); }
 }
 
@@ -403,9 +418,19 @@ el("btn-quit").onclick = async () => {
 loadState().then(() => {
   const first = STATE.metrics.find(m => m.count > 0);
   if (first) { METRIC = first.key; renderChips(); loadJudge(); }
-  else el("cards").innerHTML = `<div class="empty">Type one day's numbers on the left and
-    press Add record. The judgments appear here, and every number in them opens its own
-    arithmetic.</div>`;
+  else {
+    el("cards").innerHTML = `<div class="empty" style="text-align:left">
+      <p style="margin:0 0 10px;font-size:16px;color:var(--ink);font-weight:600">
+        Three steps, and the arithmetic is the fourth.</p>
+      <p style="margin:0 0 6px">1. Put today's date, the platform, and whatever numbers you
+        have in the fields on the left. Empty fields are simply not recorded.</p>
+      <p style="margin:0 0 6px">2. Press <b>Add record</b>. Do it again tomorrow: the
+        judgments need several days before they can say anything.</p>
+      <p style="margin:0">3. Pick a metric above. Every number in a card opens the
+        calculation that produced it.</p></div>`;
+    const first = document.querySelector("#metric-inputs input");
+    if (first) first.focus();
+  }
 });
 </script>
 </body>
