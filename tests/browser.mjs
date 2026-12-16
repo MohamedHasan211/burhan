@@ -35,6 +35,22 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+// ---------------------------------------------------------------- arguments
+const args = process.argv.slice(2);
+if (args[0] === "--help" || args[0] === "-h") {
+  console.log("usage: node tests/browser.mjs <url> [screenshot-dir]");
+  console.log("  <url> is the one the window printed, token included.");
+  process.exit(0);
+}
+const URL_ = args[0];
+if (!URL_) {
+  console.error("usage: node tests/browser.mjs <url> [screenshot-dir]");
+  console.error("  <url> is the one the window printed, token included:");
+  console.error("  http://127.0.0.1:8788/?k=<token>");
+  process.exit(2);
+}
 
 // ---------------------------------------------------------------- setup checks
 let puppeteer;
@@ -115,19 +131,6 @@ if (!executablePath) {
 }
 
 // ---------------------------------------------------------------- arguments
-const args = process.argv.slice(2);
-if (args[0] === "--help" || args[0] === "-h") {
-  console.log("usage: node tests/browser.mjs <url> [screenshot-dir]");
-  console.log("  <url> is the one the window printed, token included.");
-  process.exit(0);
-}
-const URL_ = args[0];
-if (!URL_) {
-  console.error("usage: node tests/browser.mjs <url> [screenshot-dir]");
-  console.error("  <url> is the one the window printed, token included:");
-  console.error("  http://127.0.0.1:8788/?k=<token>");
-  process.exit(2);
-}
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").replace("Z", "");
 const SHOTS = path.resolve(args[1] || path.join(os.tmpdir(), "burhan-shots-" + stamp));
@@ -135,7 +138,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
 // The screenshots and the log are evidence, never part of the tool. Say so if someone
 // points the output at the repository, because a stray PNG there would get committed.
-const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const insideRepo = !path.relative(repoRoot, SHOTS).startsWith("..");
 if (insideRepo) {
   console.log("note: the screenshot folder is inside the repository; it is ignored by");
