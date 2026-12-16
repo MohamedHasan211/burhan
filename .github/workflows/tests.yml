@@ -84,8 +84,15 @@ jobs:
           # same name on a case-insensitive filesystem
           $launcher = Join-Path $env:BURHAN_PREV "Burhan.cmd"
           $got = (Get-FileHash $launcher -Algorithm SHA256).Hash.ToLower()
-          $want = (Get-Content (Join-Path $env:BURHAN_PREV "manifest.json") -Raw | ConvertFrom-Json).files."Burhan.cmd"
+          # The candidate's own manifest, not the one left in the upgraded folder: an
+          # update installs the files the manifest names and never replaces manifest.json
+          # itself, so the copy in his folder is still 1.0.1's and does not name
+          # Burhan.cmd. Nothing in the tool reads that local file at run time.
+          $want = (Get-Content (Join-Path $env:GITHUB_WORKSPACE "manifest.json") -Raw | ConvertFrom-Json).files."Burhan.cmd"
+          $local = (Get-Content (Join-Path $env:BURHAN_PREV "manifest.json") -Raw | ConvertFrom-Json).version
           Write-Host "launcher after the upgrade: $((Get-Item $launcher).Length) bytes, sha256 $got"
+          Write-Host "candidate manifest says:    sha256 $want"
+          Write-Host "the folder's own manifest still says version $local (an update does not replace it)"
           if ($got -ne $want) { throw "the upgraded Burhan.cmd is not the shipped launcher" }
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-upgrade-data"
           $list = python "$env:BURHAN_PREV\burhan.py" list
@@ -100,17 +107,90 @@ jobs:
           $env:BURHAN_UI_PORT = "8801"
           $env:BURHAN_UI_LOG = $log
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-upgrade-data"
-          Start-Process -FilePath (Join-Path $env:BURHAN_PREV "Burhan.cmd") -WorkingDirectory $env:BURHAN_PREV
+          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
+          & $cmd /c "`"$(Join-Path $env:BURHAN_PREV 'Burhan.cmd')`""
+          Write-Host "cmd /c exit code: $LASTEXITCODE"
           $url = $null
           for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 500
             if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
           }
+          Write-Host "--- launcher log ---"
+          if (Test-Path $log) { Get-Content $log } else { Write-Host "(no window log)" }
           if (-not $url) { throw "the window did not open from the upgraded folder" }
           Write-Host "window at $url"
           $state = Invoke-RestMethod -Uri ($url -replace "/\?k=", "/api/state?k=")
           Write-Host "window version $($state.version), records $($state.records.Count)"
           if ($state.version -notmatch "1\.1\.") { throw "the window is not the upgraded version" }
+          if ($state.records.Count -ne 2) { throw "the window does not see his two records" }
+          Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
+
+  upgrade-command-path-on-windows:
+    # After the upgrade his folder has one file where the old command shim used to be:
+    # Burhan.cmd. With arguments it must run the command line, so `burhan list` still
+    # prints his records instead of opening a window.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: an old install made by install.py, with two records, then the upgrade
+        shell: pwsh
+        run: |
+          $src = Join-Path $env:RUNNER_TEMP "burhan-1.0.1-source"
+          $prev = Join-Path $env:RUNNER_TEMP "Burhan Legacy Folder"
+          git worktree add "$src" f5be760af239
+          if ($LASTEXITCODE -ne 0) { throw "could not check out 1.0.1" }
+          # 1.0.1's install.py is what wrote the command shim into his folder, so the
+          # folder under test has to be made by it, not by a bare checkout.
+          python "$src\install.py" --target "$prev" --no-path --quiet
+          if ($LASTEXITCODE -ne 0) { throw "the 1.0.1 install failed" }
+          $legacy = Join-Path $prev "burhan.cmd"
+          if (-not (Test-Path $legacy)) { throw "1.0.1 did not put a command shim in the folder" }
+          Write-Host "the 1.0.1 command shim: $((Get-Item $legacy).Length) bytes"
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-legacy-data"
+          python "$prev\burhan.py" add --date 2026-12-10 --platform tiktok --set reach=2200 --set likes=44
+          python "$prev\burhan.py" add --date 2026-12-11 --platform tiktok --set reach=2400 --set likes=51
+          $env:BURHAN_UPDATE_BASE = $env:GITHUB_WORKSPACE
+          python "$prev\burhan.py" update
+          if ($LASTEXITCODE -ne 0) { throw "the 1.0.1 updater refused this tree" }
+          $after = (Get-Item $legacy).Length
+          Write-Host "the same path after the upgrade: $after bytes"
+          if ($after -lt 600) { throw "the upgrade left a shim where the launcher should be" }
+          "BURHAN_PREV=$prev" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: the command still runs from the file that replaced the shim
+        shell: pwsh
+        run: |
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-legacy-data"
+          $launcher = Join-Path $env:BURHAN_PREV "Burhan.cmd"
+          $out = & $launcher list 2>&1 | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { throw "the launcher returned $LASTEXITCODE for a command" }
+          if ($out -notmatch "2,400") { throw "the command did not print his records" }
+          if ($out -match "http://127.0.0.1") { throw "the launcher opened a window instead of running the command" }
+          $version = & $launcher version 2>&1 | Select-Object -First 1
+          Write-Host "version through the launcher: $version"
+          if ($version -notmatch "1\.1\.") { throw "the command path is not the upgraded version: $version" }
+      - name: and the window still opens from the same file with no arguments
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "burhan-legacy-ui.log"
+          $env:BURHAN_UI_PORT = "8807"
+          $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-legacy-data"
+          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
+          & $cmd /c "`"$(Join-Path $env:BURHAN_PREV 'Burhan.cmd')`""
+          $url = $null
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
+          }
+          if (-not $url) { throw "the upgraded launcher opened no window" }
+          $state = Invoke-RestMethod -Uri ($url -replace "/\?k=", "/api/state?k=")
+          Write-Host "window version $($state.version), records $($state.records.Count)"
           if ($state.records.Count -ne 2) { throw "the window does not see his two records" }
           Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
 
