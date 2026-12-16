@@ -95,6 +95,31 @@ jobs:
           Write-Host "--- processes ---"
           Get-Process python,pythonw -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize | Out-String | Write-Host
 
+      - name: run the shipped launcher straight from the checkout
+        shell: pwsh
+        run: |
+          $start = Join-Path $env:TEMP "burhan-start.log"
+          $log = Join-Path $env:RUNNER_TEMP "diag-ui3.log"
+          if (Test-Path $start) { Remove-Item $start -Force }
+          if (Test-Path $log) { Remove-Item $log -Force }
+          $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_UI_PORT = "8813"
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "diag-data3"
+          $repo = Join-Path $env:GITHUB_WORKSPACE "Burhan.cmd"
+          Write-Host ("repo Burhan.cmd length: " + (Get-Item $repo).Length)
+          Start-Process -FilePath $repo -WorkingDirectory $env:GITHUB_WORKSPACE
+          $url = $null
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
+          }
+          Write-Host "--- launcher log ---"
+          if (Test-Path $start) { Get-Content $start } else { Write-Host "(none at $start)" }
+          Write-Host "--- window log ---"
+          if (Test-Path $log) { Get-Content $log } else { Write-Host "(none at $log)" }
+          Write-Host "url=$url"
+          Get-Process python,pythonw -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize | Out-String | Write-Host
+
       - name: cleanup
         if: always()
         shell: pwsh
