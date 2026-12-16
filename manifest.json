@@ -1,8 +1,8 @@
 {
  "files": {
-  "Burhan.cmd": "cf7a1290431182bdcf2934c93d9e095f2e2cb826b829444da44c6fbe9d6d8f47",
+  "Burhan.cmd": "2e53dfcf5ddeffd3167131e0281d87c83c128fb9df3844a29ab4a7523ed81f70",
   "README.md": "3933f7e67bab9b5671dcc56460b13f42eeff8a3e6511f3b5b0875899e61d8e67",
-  "burhan.py": "3445b1830c9a7f44b47ee47be986ec5935ee59c10e901a3dda9ec326db919d95",
+  "burhan.py": "76fbdd11a3dedff36a204cf857fd1b10a04a2db5f9d22afbf971988bc0af7b23",
   "burhan_calc.py": "64b21fa93b34341cc3174c52d7e62da9e87da3a5dcf8e18316171746c06a2736",
   "burhan_doctor.py": "0ef27ed04a0633c422e670680c57ec24057852961e94a60d217cfb939fc17a20",
   "burhan_judge.py": "e7830197a4d2e4e5c06ac4ba57e36759c2dc6f9b55cc5b625fc413d9fc35000b",
@@ -11,15 +11,17 @@
   "burhan_report.py": "051801b26b3175a0eac07da6e51705904287dad611549bbdbab533d8d06c50eb",
   "burhan_selftest.py": "2a4138ac8a445ba06f5c4a303ef64ea2656b69f755f9cfee71f5d5b469724e0a",
   "burhan_stats.py": "877eba8ad5ae07519538f908d2606345af3b24757df5695d5e8c9eb49cc8c606",
+  "burhan_status.py": "71fd1de8d46355d11b5992c6bee285bde319242cfb23faec77bb77ab687bc590",
   "burhan_store.py": "5dd4d28a6d3e844e43a9552853c55c6324c125dc7812dd42b45ee1ac116d068a",
   "burhan_trend.py": "977563246812846c4da39d298806b0e06d0bac7567cf730125503deb4632e686",
-  "burhan_ui.html": "c647a938dfad7e3ad8f3d0b4dccbd363d37a06a216da3ffa8b0c12ce7982f98e",
-  "burhan_ui.py": "e0f663cea75034d5a6c54fea21605ab020a090e6d3891bea06ba256f78886b8e",
-  "burhan_update.py": "49072e434c07879f4a54399f9d7619d66d60872cc389838819ae0608d5c52a62",
+  "burhan_ui.html": "db766720149883dabd78dee7df6814ee4d3a11d69c5b07f5392cb66d770c20bf",
+  "burhan_ui.py": "464a5b6244abfe77f41b920c1758dd36f7b4c8c886d8b1319e282dc50398f39d",
+  "burhan_update.py": "aad261813b5f5b244f309df235df0b60889b4c7978cb4ee9a33b4e78dd2e5027",
+  "burhan_worker.py": "959e8a633b6ef306a19c0ee6006f4cba6283470ddaa9ed15fac9b059c5327331",
   "install.ps1": "346e57828d47bbab6b9cce0703ee019afec57ccf1488a0653ba9d3930a0a83f2",
-  "install.py": "9c75d2bd4ff26a2db9a8bb268d9d155fb3968f8d0c8e7b6942c8b9bda867e37b",
+  "install.py": "79ea3517b839ef1f25891fb502b40439b1635fe955c33912a28d7a7e6f5c741b",
   "run.bat": "e7f7167494198a45cce0a4e1ba50156a41d5322759596a6da63fec8607357090"
  },
- "notes": "the window: numbers in, judgments out, every number clickable",
- "version": "1.1.1"
+ "notes": "the background worker reads the folder on its own and the window shows what it is doing; the launcher returns instead of waiting for the window",
+ "version": "1.1.2"
 }

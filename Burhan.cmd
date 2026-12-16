@@ -14,7 +14,12 @@ python --version >nul 2>nul
 if errorlevel 1 goto nopython
 where pythonw >>"%BURHAN_START_LOG%" 2>&1
 if errorlevel 1 goto nopythonw
-start "" pythonw "%~dp0burhan_ui.py" 1>>"%BURHAN_START_LOG%" 2>&1
+rem pythonw's own output goes to a file of its own. It used to be redirected into
+rem the log above, and then the line after it could not open that log: pythonw holds
+rem the handle for as long as the window is open, so cmd printed "The process cannot
+rem access the file because it is being used by another process" on a launch that
+rem had in fact worked.
+start "" pythonw "%~dp0burhan_ui.py" 1>>"%BURHAN_START_LOG%.pythonw" 2>&1
 echo [%DATE% %TIME%] pythonw started>>"%BURHAN_START_LOG%"
 exit /b 0
 

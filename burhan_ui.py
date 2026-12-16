@@ -14,6 +14,8 @@ import argparse
 import json
 import os
 import secrets
+import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -227,6 +229,36 @@ class App(object):
             "calcs": judgment["calcs"],
         }
 
+    # ------------------------------------------------------------- worker
+    def worker(self):
+        """What the background worker is doing, derived from its log and the folder."""
+        import burhan_status
+        return burhan_status.describe(self._reload())
+
+    def worker_start(self, payload):
+        store = self._reload()
+        folder = str((payload or {}).get("folder") or "").strip()
+        if folder:
+            if not os.path.isdir(folder):
+                raise ValueError("that folder is not there: %s" % folder)
+            store.set_setting("watch_folder", folder)
+            store.save()
+        import burhan_worker
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "burhan_worker.py")
+        kwargs = {}
+        if os.name == "nt":
+            kwargs["creationflags"] = 0x08000000  # no console window
+        subprocess.Popen([sys.executable, script, "--supervise"], **kwargs)
+        return {"ok": True}
+
+    def worker_stop(self, payload=None):
+        import burhan_worker
+        places = burhan_worker.paths(self._reload())
+        with open(places["stop"], "w", encoding="utf-8") as fh:
+            fh.write("stop\n")
+        return {"ok": True}
+
     # ------------------------------------------------------------- report
     def report(self):
         import burhan
@@ -380,6 +412,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, fh.read(), "text/html; charset=utf-8")
         if parsed.path == "/api/state":
             return self._json(200, app.state())
+        if parsed.path == "/api/worker":
+            return self._json(200, app.worker())
         if parsed.path == "/api/judge":
             metric = (query.get("metric") or [""])[0]
             platform = (query.get("platform") or [None])[0]
@@ -416,6 +450,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/report": lambda body: app.report(),
             "/api/update": app.update,
             "/api/quit": lambda body: app.quit(),
+            "/api/worker/start": app.worker_start,
+            "/api/worker/stop": app.worker_stop,
         }
         handler = routes.get(parsed.path)
         if not handler:
