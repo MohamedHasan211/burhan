@@ -68,7 +68,10 @@ jobs:
           $env:BURHAN_UPDATE_BASE = $env:GITHUB_WORKSPACE
           python "$env:BURHAN_PREV\burhan.py" update
           if ($LASTEXITCODE -ne 0) { throw "the 1.0.1 updater refused this tree" }
-          $version = python "$env:BURHAN_PREV\burhan.py" version
+          # `burhan.py version` prints the tool version and the python version, so this
+          # is two lines: take the first, or -notmatch tests the python line and throws
+          # on an upgrade that actually landed.
+          $version = (python "$env:BURHAN_PREV\burhan.py" version | Select-Object -First 1)
           Write-Host "after the upgrade: $version"
           if ($version -notmatch "1\.1\.") { throw "the upgrade did not land: $version" }
       - name: the new files arrived and his records are untouched
@@ -144,7 +147,12 @@ jobs:
           $env:BURHAN_UI_LOG = $log
           $env:BURHAN_START_LOG = $start
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-data"
-          Start-Process -FilePath (Join-Path $target "Burhan.cmd") -WorkingDirectory $target
+          Write-Host "TEMP is $env:TEMP ; launcher log is $start"
+          # cmd /c runs the .cmd the way Explorer does when it is double-clicked, and its
+          # exit code is visible here. Start-Process hides both.
+          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
+          & $cmd /c "`"$(Join-Path $target 'Burhan.cmd')`""
+          Write-Host "cmd /c exit code: $LASTEXITCODE"
           $url = $null
           for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 500
@@ -156,6 +164,8 @@ jobs:
           if (Test-Path $start) { Get-Content $start } else { Write-Host "(no launcher log at $start)" }
           Write-Host "--- window log ---"
           if (Test-Path $log) { Get-Content $log } else { Write-Host "(no window log at $log)" }
+          Write-Host "--- anything the launcher wrote in TEMP ---"
+          Get-ChildItem $env:TEMP -Filter "burhan*" -ErrorAction SilentlyContinue | Format-Table Name,Length,LastWriteTime -AutoSize | Out-String | Write-Host
           Write-Host "--- python processes ---"
           Get-Process python,pythonw -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize | Out-String | Write-Host
           if (-not $url) { throw "the launcher never opened the window: no url in the log" }
@@ -209,7 +219,9 @@ jobs:
           $env:BURHAN_UI_LOG = $log
           $env:BURHAN_START_LOG = $start
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-browser-data"
-          Start-Process -FilePath (Join-Path $target "Burhan.cmd") -WorkingDirectory $target
+          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
+          & $cmd /c "`"$(Join-Path $target 'Burhan.cmd')`""
+          Write-Host "cmd /c exit code: $LASTEXITCODE"
           $url = $null
           for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 500

@@ -5,8 +5,8 @@ rem why instead of disappearing: pythonw has no console to print to.
 chcp 65001 >nul
 set PYTHONIOENCODING=utf-8
 cd /d "%~dp0"
-set "BURHAN_START_LOG=%TEMP%\burhan-start.log"
-echo [%DATE% %TIME%] starting in %~dp0>"%BURHAN_START_LOG%"
+if not defined BURHAN_START_LOG set "BURHAN_START_LOG=%TEMP%\burhan-start.log"
+echo [%DATE% %TIME%] starting in "%~dp0">"%BURHAN_START_LOG%"
 python --version >nul 2>nul
 if errorlevel 1 goto nopython
 where pythonw >>"%BURHAN_START_LOG%" 2>&1
