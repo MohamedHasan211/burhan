@@ -92,6 +92,20 @@ class Rates(unittest.TestCase):
         self.assertIn("10%", text)
         self.assertNotIn("3.33", text)
 
+    def test_two_sources_on_one_platform_are_flagged_not_assumed_equal(self):
+        store, folder = store_with([("2026-12-01", "tiktok", {"reach": 2000, "saves": 40}),
+                                    ("2026-12-02", "tiktok", {"reach": 2000, "saves": 40})])
+        self.addCleanup(shutil.rmtree, folder, True)
+        # one record typed by hand, one read from a file, both on tiktok
+        store.doc["rows"][0]["source"] = "typed on 2026-12-01 10:00"
+        store.doc["rows"][1]["source"] = "csv export.csv line 2, sha256 ab12"
+        book = C.Book(mode="html")
+        card = J.ratio(store, "save_rate", book, 0.05, 0.8)
+        text = card_text(card)
+        self.assertIn("do not all come from the same place", text)
+        self.assertIn("typed and from a file", text)
+        self.assertIn("not evidence that they do", text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -170,3 +170,72 @@ jobs:
         run: |
           Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
           Write-Host "closed"
+
+  browser-on-windows:
+    # The click-through on Windows: the shipped launcher opens the window, and the portable
+    # browser test drives a real Chrome or Edge through the form, the result, the
+    # calculation drawer, the report and the quit button. --no-update keeps it away from any
+    # real update source: nothing is installed and nothing is fetched from production.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: install into a folder with a space in its name
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:USERPROFILE "Burhan Browser Folder"
+          python install.py --target "$target" --no-path
+          if ($LASTEXITCODE -ne 0) { throw "install failed" }
+          "BURHAN_TARGET=$target" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: the browser test's own dependency, resolved the documented way
+        shell: pwsh
+        run: |
+          npm install --no-save puppeteer-core
+          if ($LASTEXITCODE -ne 0) { throw "puppeteer-core did not install" }
+          node -e "console.log('node ' + process.version)"
+      - name: which browser the test will find
+        shell: pwsh
+        run: |
+          node -e "const fs=require('fs');const c=[process.env.PROGRAMFILES+'\\Google\\Chrome\\Application\\chrome.exe',process.env['PROGRAMFILES(X86)']+'\\Microsoft\\Edge\\Application\\msedge.exe'].filter(Boolean);for(const p of c){console.log((fs.existsSync(p)?'found: ':'missing: ')+p)}"
+      - name: open the window with the shipped launcher
+        shell: pwsh
+        run: |
+          $target = $env:BURHAN_TARGET
+          $log = Join-Path $env:RUNNER_TEMP "burhan-ui.log"
+          $start = Join-Path $env:TEMP "burhan-start.log"
+          $env:BURHAN_UI_PORT = "8805"
+          $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_START_LOG = $start
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-browser-data"
+          Start-Process -FilePath (Join-Path $target "Burhan.cmd") -WorkingDirectory $target
+          $url = $null
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
+          }
+          Write-Host "--- launcher log ---"
+          if (Test-Path $start) { Get-Content $start } else { Write-Host "(no launcher log)" }
+          if (-not $url) { throw "the launcher never opened the window: no url in the log" }
+          "BURHAN_URL=$url" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "the launcher opened: $url"
+      - name: click every control in a real browser
+        shell: pwsh
+        run: |
+          $shots = Join-Path $env:RUNNER_TEMP "shots"
+          node tests/browser.mjs "$env:BURHAN_URL" "$shots" --no-update
+          if ($LASTEXITCODE -ne 0) { throw "a control failed in the browser" }
+          Write-Host "screenshots in $shots"
+      - name: the screenshots, whatever happened
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-shots-windows
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: warn
+      - name: close the window
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process pythonw,python -ErrorAction SilentlyContinue | Stop-Process -Force

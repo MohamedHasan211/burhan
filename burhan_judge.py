@@ -642,6 +642,21 @@ def ratio(store, key, book, alpha, power):
         return _state("measured", "%s, kept apart by platform." % spec["label"], detail,
                       calcs, caveats=caveats)
 
+    # Where the records came from is part of what a rate means: a number typed in by hand
+    # and a number exported by a platform may not count the same thing, even on one
+    # platform. The card names the sources it pooled instead of assuming they agree.
+    kinds = []
+    for row in rows:
+        source = str(row.get("source") or "typed")
+        kind = "typed" if source.startswith("typed") else "from a file"
+        if kind not in kinds:
+            kinds.append(kind)
+    if len(kinds) > 1:
+        caveats.append("These records do not all come from the same place (%s). The rate "
+                       "adds them together anyway, and nothing here checks that the two "
+                       "count the same thing; a rate above one hundred per cent is not "
+                       "evidence that they do." % " and ".join(kinds))
+
     k, n, rate = pooled(rows)
     k_id = book.make(k, "Top, summed", "Σ %s" % " + ".join(spec["num"]),
                      substituted="summed over %s records" % book.text(rows_id), digits=1)

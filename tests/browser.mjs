@@ -40,13 +40,16 @@ import { fileURLToPath } from "node:url";
 // ---------------------------------------------------------------- arguments
 const args = process.argv.slice(2);
 if (args[0] === "--help" || args[0] === "-h") {
-  console.log("usage: node tests/browser.mjs <url> [screenshot-dir]");
+  console.log("usage: node tests/browser.mjs <url> [screenshot-dir] [--no-update]");
   console.log("  <url> is the one the window printed, token included.");
+  console.log("  --no-update skips the Update button, for a machine that must not");
+  console.log("  install anything: every other control is still exercised.");
   process.exit(0);
 }
-const URL_ = args[0];
+const skipUpdate = args.includes("--no-update");
+const URL_ = args.find((a) => !a.startsWith("--"));
 if (!URL_) {
-  console.error("usage: node tests/browser.mjs <url> [screenshot-dir]");
+  console.error("usage: node tests/browser.mjs <url> [screenshot-dir] [--no-update]");
   console.error("  <url> is the one the window printed, token included:");
   console.error("  http://127.0.0.1:8788/?k=<token>");
   process.exit(2);
@@ -133,7 +136,8 @@ if (!executablePath) {
 // ---------------------------------------------------------------- arguments
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").replace("Z", "");
-const SHOTS = path.resolve(args[1] || path.join(os.tmpdir(), "burhan-shots-" + stamp));
+const dirArg = args.slice(args.indexOf(URL_) + 1).find((a) => !a.startsWith("--"));
+const SHOTS = path.resolve(dirArg || path.join(os.tmpdir(), "burhan-shots-" + stamp));
 fs.mkdirSync(SHOTS, { recursive: true });
 
 // The screenshots and the log are evidence, never part of the tool. Say so if someone
@@ -314,6 +318,12 @@ say("  alpha saved: " + (await page.evaluate(async () => {
 })));
 await shot("06-settings");
 
+if (skipUpdate) {
+  // --no-update: everything except the one control that would talk to a real update
+  // source. This is how the click-through runs on a machine where installing a newer
+  // version is not the point, or not allowed.
+  say("8. update: skipped (--no-update)");
+} else {
 say("8. update: check, then install");
 await page.click("#btn-update");
 await page.waitForSelector("#update-panel.open");
@@ -325,6 +335,7 @@ await waitFor("Updated to", 60000);
 say("  update result: " + (await page.$eval("#update-body", (e) => e.innerText)).replace(/\n/g, " "));
 await shot("08-updated");
 await page.click('#update-panel [data-close="update-panel"]');
+}
 
 say("9. reading a pasted CSV");
 await page.click("#btn-import");
