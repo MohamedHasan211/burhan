@@ -220,7 +220,9 @@ def describe(store, now=None):
             last["known"] = True
             outcome = line.get("outcome")
             if outcome == "read":
-                reason = "%s record(s) were added" % line.get("records", 0)
+                added = line.get("records", 0) or 0
+                reason = ("1 record was added" if added == 1 else
+                          "%d records were added" % added)
             elif outcome == "skipped":
                 reason = "it was already read before (%s)" % (line.get("reason") or "")
             else:
