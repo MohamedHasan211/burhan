@@ -14,6 +14,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,12 +40,18 @@ def copy_tree(dest):
 
 
 def set_version(tree, version):
+    """Rewrite the version line whatever it currently says."""
     path = os.path.join(tree, "burhan.py")
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
-    text = text.replace('VERSION = "1.0.0"', 'VERSION = "%s"' % version, 1)
+    text = re.sub(r'VERSION = "[^"]*"', 'VERSION = "%s"' % version, text, count=1)
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(text)
+
+
+def read_version(tree):
+    with open(os.path.join(tree, "burhan.py"), encoding="utf-8") as fh:
+        return re.search(r'VERSION = "([^"]+)"', fh.read()).group(1)
 
 
 def write_manifest(tree, version, notes=""):
@@ -102,12 +109,15 @@ def run(args, home, base=None):
 class Update(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="burhan-update-test-")
+        self.current = read_version(TOOL)
+        self.next = "9.9.9"
+        self.broken = "9.9.10"
         self.app = copy_tree(os.path.join(self.root, "app"))       # the installed copy
         self.home = os.path.join(self.root, "data")
-        write_manifest(self.app, "1.0.0", "the version he installed")
+        write_manifest(self.app, self.current, "the version he installed")
         self.v2 = copy_tree(os.path.join(self.root, "v2"))
-        set_version(self.v2, "1.0.1")
-        write_manifest(self.v2, "1.0.1", "a newer version")
+        set_version(self.v2, self.next)
+        write_manifest(self.v2, self.next, "a newer version")
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -126,37 +136,37 @@ class Update(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(target, "burhan.py")))
 
     def test_update_from_the_first_version_lands(self):
-        self.assertEqual(self.version_of(self.app), "1.0.0")
+        self.assertEqual(self.version_of(self.app), self.current)
         with Server(self.v2) as base:
             code, out = run([os.path.join(self.app, "burhan.py"), "update", "--check"],
                             self.home, base)
             self.assertEqual(code, 0, out)
-            self.assertIn("1.0.1", out)
+            self.assertIn(self.next, out)
             self.assertIn("run `burhan update` to install it", out)
-            self.assertEqual(self.version_of(self.app), "1.0.0",
+            self.assertEqual(self.version_of(self.app), self.current,
                              "checking must not install anything")
 
             code, out = run([os.path.join(self.app, "burhan.py"), "update"], self.home, base)
             self.assertEqual(code, 0, out)
-            self.assertIn("updated from 1.0.0 to 1.0.1", out)
+            self.assertIn("updated from %s to %s" % (self.current, self.next), out)
             self.assertIn("passed its own self-test", out)
-        self.assertEqual(self.version_of(self.app), "1.0.1")
+        self.assertEqual(self.version_of(self.app), self.next)
         backups = [name for name in os.listdir(os.path.join(self.app, "data"))
-                   if name.startswith("backup-1.0.0")]
+                   if name.startswith("backup-%s" % self.current)]
         self.assertTrue(backups, "the previous files were not kept")
 
     def test_update_to_a_broken_version_changes_nothing(self):
         self.test_update_from_the_first_version_lands()
         v3 = copy_tree(os.path.join(self.root, "v3"))
-        set_version(v3, "1.0.2")
+        set_version(v3, self.broken)
         break_selftest(v3)
-        write_manifest(v3, "1.0.2", "deliberately broken")
+        write_manifest(v3, self.broken, "deliberately broken")
         with Server(v3) as base:
             code, out = run([os.path.join(self.app, "burhan.py"), "update"], self.home, base)
             self.assertEqual(code, 1, out)
             self.assertIn("failed its own self-test", out)
             self.assertIn("nothing was changed", out)
-        self.assertEqual(self.version_of(self.app), "1.0.1")
+        self.assertEqual(self.version_of(self.app), self.next)
 
     def test_a_file_that_does_not_match_its_hash_is_refused(self):
         with open(os.path.join(self.v2, "burhan_prob.py"), "a", encoding="utf-8") as fh:
@@ -165,7 +175,7 @@ class Update(unittest.TestCase):
             code, out = run([os.path.join(self.app, "burhan.py"), "update"], self.home, base)
             self.assertEqual(code, 1, out)
             self.assertIn("does not match its hash", out)
-        self.assertEqual(self.version_of(self.app), "1.0.0")
+        self.assertEqual(self.version_of(self.app), self.current)
 
     def test_nothing_to_do_when_already_newest(self):
         with Server(self.app) as base:

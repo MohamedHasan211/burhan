@@ -15,6 +15,15 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+# The tool prints formulas, and a formula carries symbols a Windows console does not
+# have in its default code page. Without this, `burhan judge` would crash on his machine
+# with a UnicodeEncodeError before it showed him a single number.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 import burhan_calc as C
 import burhan_doctor
 import burhan_judge as J
@@ -25,7 +34,7 @@ import burhan_selftest
 import burhan_store as ST
 import burhan_update
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 STATE_MARK = {
     "measured": "·", "decided": "+", "noise": "~",

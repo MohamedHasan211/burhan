@@ -1,14 +1,14 @@
 {
  "files": {
   "README.md": "270d2fc10767082c1a88bb2b47695cc25af8bc673a242edb97ced9f4b5b0fb57",
-  "burhan.py": "50c74f985b30051c38f28ba9b6baf54c08a131430e841c0db981e59175e5fb8c",
+  "burhan.py": "fb691b51618ddca503c54852261f51a0f34a292b6a2a59b9cafe3baef18cde6e",
   "burhan_calc.py": "64b21fa93b34341cc3174c52d7e62da9e87da3a5dcf8e18316171746c06a2736",
   "burhan_doctor.py": "0ef27ed04a0633c422e670680c57ec24057852961e94a60d217cfb939fc17a20",
   "burhan_judge.py": "df3a7378557a4ef4a6d2ee25a3eb6d4de41448343af9a49ae97df82588eb1127",
   "burhan_prob.py": "c84da1482b3b9e4b5361d12d00334227fd263feb391e877842702a8613e5b0e1",
   "burhan_ratio.py": "598c157cd412e210daa086d912bb893a860ff2cd98ed7660de695de28ddba382",
   "burhan_report.py": "e1429f477af93d96e44dc1ecf58c1927d7a9550b96abf531bc52642ea26f5829",
-  "burhan_selftest.py": "3ed91b12092fed2b6fd1272d0f61082bd6339ac7f731d7527905b4386d940e5d",
+  "burhan_selftest.py": "47b087c8b8579e53739eb87554a9a5dde2e053d2f6f13d62fc8121ae77f219dc",
   "burhan_stats.py": "877eba8ad5ae07519538f908d2606345af3b24757df5695d5e8c9eb49cc8c606",
   "burhan_store.py": "5dd4d28a6d3e844e43a9552853c55c6324c125dc7812dd42b45ee1ac116d068a",
   "burhan_trend.py": "977563246812846c4da39d298806b0e06d0bac7567cf730125503deb4632e686",
@@ -17,6 +17,6 @@
   "install.py": "4b780bafbaff13497163ce0f28beebdaeb99ea95b978ea1fcecdd2d7015331bb",
   "run.bat": "7976aa34709f7ac498f3263c60a36d452772f176bf109277481e09c18bcfc76b"
  },
- "notes": "first version: every number carries its calculation",
- "version": "1.0.0"
+ "notes": "windows: the manifest check writes bytes, and the console prints its own symbols",
+ "version": "1.0.1"
 }
