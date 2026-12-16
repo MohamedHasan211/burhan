@@ -95,7 +95,9 @@ jobs:
           Write-Host "the folder's own manifest still says version $local (an update does not replace it)"
           if ($got -ne $want) { throw "the upgraded Burhan.cmd is not the shipped launcher" }
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-upgrade-data"
-          $list = python "$env:BURHAN_PREV\burhan.py" list
+          # Out-String on purpose: the command prints several lines, and -notmatch on an
+          # array returns the lines that did NOT match, which an if treats as true.
+          $list = python "$env:BURHAN_PREV\burhan.py" list | Out-String
           Write-Host $list
           if ($list -notmatch "2,400") { throw "his records did not survive the upgrade" }
           $backup = Get-ChildItem (Join-Path $env:BURHAN_PREV "data") -Filter "backup-1.0.1-*"
