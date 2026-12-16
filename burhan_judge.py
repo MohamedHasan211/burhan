@@ -95,6 +95,19 @@ def x_axis(rows):
     return [float(i) for i in range(len(rows))], "per record", "the record number"
 
 
+def slope_digits(value):
+    """How many decimals a slope carries, decided once and used for the estimate and
+    for both ends of its interval, so the interval never reads as the more precise one."""
+    magnitude = abs(float(value)) if value is not None else 0.0
+    if magnitude == 0.0:
+        return 2
+    if magnitude < 0.01:
+        return 5
+    if magnitude < 1.0:
+        return 4
+    return 2
+
+
 def p_text(p):
     """A p value as it should be read: never as a bare zero."""
     if p is None:
@@ -255,11 +268,12 @@ def trend(store, metric, book, alpha, power, platform=None):
         substituted=p_text(p_used), digits=4,
         note="Mann-Kendall tests for a direction without assuming the trend is a straight "
              "line. Here it was computed by %s." % p_kind)
+    slope_dp = slope_digits(sen["slope"])
     slope_id = book.make(
         sen["slope"], "Slope (Theil-Sen)",
         "slope = median over all pairs of (x_later - x_earlier) / (t_later - t_earlier)",
         substituted="the median of %s pairwise slopes" % book.text(pairs_id),
-        digits=4, unit="%s %s" % (info["unit"], unit) if info["unit"] else unit,
+        digits=slope_dp, unit="%s %s" % (info["unit"], unit) if info["unit"] else unit,
         note="The median of every pairwise slope: one wild record cannot drag it the way "
              "it drags a least-squares line.")
     calcs = [n_id, pairs_id, s_id, var_id, z_id, p_id, slope_id]
@@ -269,10 +283,12 @@ def trend(store, metric, book, alpha, power, platform=None):
                          "C = z(0.975) · sqrt(var(S))", digits=2)
         low_id = book.make(sen["low"], "Slope: lower end", "Sen's interval",
                            substituted="the pairwise slope C/2 places from the bottom",
-                           digits=4, unit="%s %s" % (info["unit"], unit) if info["unit"] else unit)
+                           digits=slope_dp,
+                           unit="%s %s" % (info["unit"], unit) if info["unit"] else unit)
         high_id = book.make(sen["high"], "Slope: upper end", "Sen's interval",
                             substituted="the pairwise slope C/2 places from the top",
-                            digits=4, unit="%s %s" % (info["unit"], unit) if info["unit"] else unit)
+                            digits=slope_dp,
+                            unit="%s %s" % (info["unit"], unit) if info["unit"] else unit)
         calcs += [c_id, low_id, high_id]
     r2_id = book.make(
         fit["r2"], "R² of the straight line", "R² = 1 - SSE/SST",
@@ -281,6 +297,12 @@ def trend(store, metric, book, alpha, power, platform=None):
              "bend, a step or one spike can leave R² low while the direction is real.")
     calcs.append(r2_id)
 
+    # Precedence, and it is a rule rather than an accident: when the smallest p this many
+    # records can reach is at or above alpha, the verdict is "impossible", never "inside
+    # the noise". Inside the noise says the test looked and found nothing. Impossible says
+    # it could not have found anything. Only one of those is true here.
+    floor = None
+    floor_id = None
     if mk["exact_p"] is not None:
         floor = 2.0 / float(math.factorial(n))
         floor_id = book.make(
@@ -288,23 +310,25 @@ def trend(store, metric, book, alpha, power, platform=None):
             "p_min = 2 / n!", substituted="2 / %s" % C.fmt(math.factorial(n), 0), digits=4,
             note="Only the two perfectly ordered arrangements (all up, all down) are that "
                  "extreme, so no numbers of this length can produce a smaller p.")
-        if floor >= alpha:
-            return _state(
-                "impossible",
-                "%s records cannot decide a trend at alpha %s." %
-                (book.span(n_id), book.span(conventions(book, alpha, power)[0])),
-                "The smallest two-sided p any arrangement of these records can produce is "
-                "%s, and that is above his alpha. This is a property of how many records "
-                "there are, not of his numbers: no values of this length could pass." %
-                book.span(floor_id), calcs + [floor_id],
-                caveats=[alpha_note(book, alpha, power)])
+    if floor is not None and floor >= alpha:
+        return _state(
+            "impossible",
+            "%s records cannot decide a trend at alpha %s." %
+            (book.span(n_id), book.span(conventions(book, alpha, power)[0])),
+            "The smallest two-sided p any arrangement of these records can produce is %s, "
+            "and that is above his alpha. This is a property of how many records there are, "
+            "not of his numbers: no values of this length could pass, so this card is not "
+            "saying the series is flat." % book.span(floor_id),
+            calcs + [floor_id],
+            caveats=[alpha_note(book, alpha, power)])
 
     if p_used < alpha:
         state = "decided"
         headline = "A direction the test can separate from noise."
-        detail = ("Mann-Kendall gives p = %s against alpha %s, and the Theil-Sen slope is "
-                  "%s." % (book.span(p_id), book.span(conventions(book, alpha, power)[0]),
-                           book.span(slope_id)))
+        detail = ("Across %s records, Mann-Kendall gives p = %s against alpha %s, and the "
+                  "Theil-Sen slope is %s." %
+                  (book.span(n_id), book.span(p_id),
+                   book.span(conventions(book, alpha, power)[0]), book.span(slope_id)))
         if low_id:
             detail += (" The interval for that slope runs from %s to %s." %
                        (book.span(low_id), book.span(high_id)))
@@ -314,9 +338,10 @@ def trend(store, metric, book, alpha, power, platform=None):
     else:
         state = "noise"
         headline = "No direction the test can separate from noise."
-        detail = ("Mann-Kendall gives p = %s against alpha %s. The data is consistent with "
-                  "no direction at all, whatever the slope looks like." %
-                  (book.span(p_id), book.span(conventions(book, alpha, power)[0])))
+        detail = ("Across %s records, Mann-Kendall gives p = %s against alpha %s. The data "
+                  "is consistent with no direction at all, whatever the slope looks like." %
+                  (book.span(n_id), book.span(p_id),
+                   book.span(conventions(book, alpha, power)[0])))
         what = ("That is not the same as flat: it says this many records cannot tell a "
                 "direction from the wander. The card below says how many would be needed "
                 "for a change of a given size.")
@@ -823,7 +848,8 @@ def forecast(store, metric, book, alpha, power, platform=None):
     pi = T.prediction_interval(fit, xs[-1] + 1, alpha)
     yhat_id = book.make(pi["yhat"], "Next record, best line", "ŷ = a + b·t",
                         substituted="a = %s, b = %s, at the next step" % (
-                            C.fmt(fit["intercept"], 2), C.fmt(fit["slope"], 4)),
+                            C.fmt(fit["intercept"], 2),
+                            C.fmt(fit["slope"], slope_digits(fit["slope"]))),
                         digits=2, unit=info["unit"])
     half_id = book.make(pi["half"], "Half-width of the interval",
                         "t(1-α/2, n-2) · s · sqrt(1 + 1/n + (t0 - t̄)²/Σ(t-t̄)²)",

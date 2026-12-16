@@ -444,6 +444,38 @@ def _():
     shutil.rmtree(folder, ignore_errors=True)
 
 
+@check("a series too short to decide is never called inside the noise")
+def _():
+    folder = tempfile.mkdtemp()
+    for n in (3, 4):
+        store = ST.Store(os.path.join(folder, "n%d.json" % n)).load()
+        for i, value in enumerate([100, 260, 190, 300][:n]):
+            store.add_row("2026-12-0%d" % (i + 1), "x", {"reach": value})
+        floor = 2.0 / float(math.factorial(n))
+        for alpha in (0.05, 0.01, 0.20):
+            book = C.Book(mode="text")
+            judgment = J.trend(store, "reach", book, alpha, 0.8)
+            if floor >= alpha:
+                assert judgment["state"] == "impossible", (n, alpha, judgment["state"])
+            else:
+                assert judgment["state"] in ("decided", "noise"), (n, alpha,
+                                                                  judgment["state"])
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+@check("a slope and both ends of its interval carry the same precision")
+def _():
+    store = sample_store()
+    book = C.Book(mode="text")
+    judgment = J.trend(store, "reach", book, 0.05, 0.8)
+    digits = set()
+    for calc_id in judgment["calcs"]:
+        calc = book.get(calc_id)
+        if calc.label.startswith("Slope") or calc.label == "Slope (Theil-Sen)":
+            digits.add(calc.digits)
+    assert len(digits) == 1, digits
+
+
 @check("a stricter alpha can turn a decided trend into noise")
 def _():
     store = sample_store()
