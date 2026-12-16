@@ -80,6 +80,13 @@ jobs:
           foreach ($f in @("burhan_ui.py", "burhan_ui.html", "Burhan.cmd")) {
             if (-not (Test-Path (Join-Path $env:BURHAN_PREV $f))) { throw "$f did not arrive in the upgrade" }
           }
+          # and the launcher that arrived is the shipped launcher, not a shim with the
+          # same name on a case-insensitive filesystem
+          $launcher = Join-Path $env:BURHAN_PREV "Burhan.cmd"
+          $got = (Get-FileHash $launcher -Algorithm SHA256).Hash.ToLower()
+          $want = (Get-Content (Join-Path $env:BURHAN_PREV "manifest.json") -Raw | ConvertFrom-Json).files."Burhan.cmd"
+          Write-Host "launcher after the upgrade: $((Get-Item $launcher).Length) bytes, sha256 $got"
+          if ($got -ne $want) { throw "the upgraded Burhan.cmd is not the shipped launcher" }
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-upgrade-data"
           $list = python "$env:BURHAN_PREV\burhan.py" list
           Write-Host $list
@@ -124,6 +131,20 @@ jobs:
           python install.py --target "$target" --no-path
           if ($LASTEXITCODE -ne 0) { throw "install failed" }
           "BURHAN_TARGET=$target" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: the installed launcher is the launcher, byte for byte
+        shell: pwsh
+        run: |
+          $target = $env:BURHAN_TARGET
+          $launcher = Join-Path $target "Burhan.cmd"
+          $got = (Get-FileHash $launcher -Algorithm SHA256).Hash.ToLower()
+          $want = (Get-Content (Join-Path $target "manifest.json") -Raw | ConvertFrom-Json).files."Burhan.cmd"
+          $size = (Get-Item $launcher).Length
+          Write-Host "installed launcher: $size bytes, sha256 $got"
+          Write-Host "manifest says:      sha256 $want"
+          if ($got -ne $want) { throw "the installed Burhan.cmd is not the shipped launcher" }
+          if ($size -lt 600) { throw "the installed Burhan.cmd is only $size bytes: a shim replaced the launcher" }
+          $shim = Join-Path $target "burhan.bat"
+          if (-not (Test-Path $shim)) { throw "the burhan command is missing beside the launcher" }
       - name: report whether the desktop shortcut was made
         shell: pwsh
         run: |
@@ -199,6 +220,20 @@ jobs:
           python install.py --target "$target" --no-path
           if ($LASTEXITCODE -ne 0) { throw "install failed" }
           "BURHAN_TARGET=$target" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: the installed launcher is the launcher, byte for byte
+        shell: pwsh
+        run: |
+          $target = $env:BURHAN_TARGET
+          $launcher = Join-Path $target "Burhan.cmd"
+          $got = (Get-FileHash $launcher -Algorithm SHA256).Hash.ToLower()
+          $want = (Get-Content (Join-Path $target "manifest.json") -Raw | ConvertFrom-Json).files."Burhan.cmd"
+          $size = (Get-Item $launcher).Length
+          Write-Host "installed launcher: $size bytes, sha256 $got"
+          Write-Host "manifest says:      sha256 $want"
+          if ($got -ne $want) { throw "the installed Burhan.cmd is not the shipped launcher" }
+          if ($size -lt 600) { throw "the installed Burhan.cmd is only $size bytes: a shim replaced the launcher" }
+          $shim = Join-Path $target "burhan.bat"
+          if (-not (Test-Path $shim)) { throw "the burhan command is missing beside the launcher" }
       - name: the browser test's own dependency, resolved the documented way
         shell: pwsh
         run: |

@@ -32,6 +32,32 @@ exec python3 "%s" "$@"
 """
 
 
+def shim_name(platform_name=None):
+    """What the `burhan` command is called inside the install folder.
+
+    Windows file names are case-insensitive, so a shim called burhan.cmd lands on top
+    of the Burhan.cmd that opens the window. Whichever is written last wins, and in a
+    fresh install the shim won: the 1,248-byte launcher became an 84-byte command shim
+    and the window could not be opened. The shim is therefore burhan.bat on Windows,
+    where BAT comes before CMD in PATHEXT so `burhan` still runs the command line, and
+    plain `burhan` everywhere else.
+    """
+    name = os.name if platform_name is None else platform_name
+    return "burhan.bat" if name == "nt" else "burhan"
+
+
+def case_collisions(names):
+    """Names that would be the same file on a case-insensitive filesystem."""
+    seen = {}
+    clashes = []
+    for name in names:
+        key = name.lower()
+        if key in seen and seen[key] != name:
+            clashes.append((seen[key], name))
+        seen.setdefault(key, name)
+    return clashes
+
+
 def default_target():
     if os.name == "nt":
         return os.path.join(os.environ.get("USERPROFILE", os.path.expanduser("~")), "burhan")
@@ -64,7 +90,12 @@ def main(argv=None):
         copied.append(name)
 
 
-    shim = os.path.join(target, "burhan.cmd" if os.name == "nt" else "burhan")
+    clashes = case_collisions(copied + [shim_name()])
+    if clashes:
+        print("refusing to install: these names are the same file on Windows: %s" %
+              ", ".join("%s and %s" % pair for pair in clashes))
+        return 1
+    shim = os.path.join(target, shim_name())
     if os.name == "nt":
         with open(shim, "w", encoding="utf-8", newline="\r\n") as fh:
             fh.write(CMD_CONTENT)

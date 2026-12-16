@@ -1,6 +1,6 @@
 {
  "files": {
-  "Burhan.cmd": "f9bf41e803f5002d8279c15f7bba5caa11dbf830cf0f68e15edc46c642b43aa2",
+  "Burhan.cmd": "cf7a1290431182bdcf2934c93d9e095f2e2cb826b829444da44c6fbe9d6d8f47",
   "README.md": "e26d4d2d2d3d290885cfdbf33275ebe9e0ffb2ad2089ab83814a400f15188783",
   "burhan.py": "3445b1830c9a7f44b47ee47be986ec5935ee59c10e901a3dda9ec326db919d95",
   "burhan_calc.py": "64b21fa93b34341cc3174c52d7e62da9e87da3a5dcf8e18316171746c06a2736",
@@ -17,7 +17,7 @@
   "burhan_ui.py": "e0f663cea75034d5a6c54fea21605ab020a090e6d3891bea06ba256f78886b8e",
   "burhan_update.py": "49072e434c07879f4a54399f9d7619d66d60872cc389838819ae0608d5c52a62",
   "install.ps1": "346e57828d47bbab6b9cce0703ee019afec57ccf1488a0653ba9d3930a0a83f2",
-  "install.py": "ddd935aeec184376e7f6b0d1d9a68fe0e3e2834d7dacaf5529187c017f419ff4",
+  "install.py": "9c75d2bd4ff26a2db9a8bb268d9d155fb3968f8d0c8e7b6942c8b9bda867e37b",
   "run.bat": "e7f7167494198a45cce0a4e1ba50156a41d5322759596a6da63fec8607357090"
  },
  "notes": "the window: numbers in, judgments out, every number clickable",
