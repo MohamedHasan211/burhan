@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Burhan — his numbers, and the arithmetic behind them</title>
+<style>
+:root{--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--bg:#f6f7f9;--card:#fff;
+--green:#1f7a4d;--amber:#b45309;--blue:#1d4ed8;--grey:#6b7280;--red:#991b1b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 "Segoe UI",Tahoma,system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#111827;color:#fff;display:flex;
+ align-items:center;gap:14px;padding:12px 20px}
+header .brand{font-size:19px;font-weight:700}
+header .brand span{opacity:.55;font-weight:400}
+header .path{font-size:12px;color:#9ca3af;margin-left:auto;direction:ltr}
+header button{background:#1f2937;color:#e5e7eb;border:1px solid #374151;border-radius:8px;
+ padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
+header button:hover{background:#374151}
+header button.primary{background:#2563eb;border-color:#2563eb;color:#fff}
+main{display:grid;grid-template-columns:390px 1fr;gap:18px;padding:18px;align-items:start}
+@media (max-width:1000px){main{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.panel h2{font-size:14px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);
+ margin:0 0 10px}
+label{display:block;font-size:12.5px;color:var(--muted);margin:8px 0 3px}
+input,textarea,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;
+ font:inherit;background:#fff;color:var(--ink)}
+input:focus,textarea:focus{outline:2px solid #bfdbfe;border-color:#93c5fd}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row{display:flex;gap:8px;align-items:center}
+button.act{background:#111827;color:#fff;border:0;border-radius:8px;padding:9px 14px;
+ font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+button.act:hover{background:#1f2937}
+button.ghost{background:#fff;border:1px solid var(--line);color:var(--ink);border-radius:8px;
+ padding:7px 11px;font:inherit;font-size:13px;cursor:pointer}
+button.ghost:hover{background:#f3f4f6}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
+.chip-btn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;
+ font:inherit;font-size:13px;cursor:pointer}
+.chip-btn[aria-pressed="true"]{background:#111827;color:#fff;border-color:#111827}
+.chip-btn small{opacity:.6;margin-left:4px}
+.group{font-size:16px;margin:18px 0 6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.card{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--grey);
+ border-radius:10px;padding:13px 15px;margin:10px 0}
+.card.decided{border-left-color:var(--green)} .card.noise{border-left-color:var(--amber)}
+.card.impossible{border-left-color:var(--red)} .card.limit,.card.forecast{border-left-color:var(--blue)}
+.chip{display:inline-block;font-size:10.5px;letter-spacing:.5px;text-transform:uppercase;
+ padding:2px 8px;border-radius:999px;color:#fff;background:var(--grey)}
+.card.decided .chip{background:var(--green)} .card.noise .chip{background:var(--amber)}
+.card.impossible .chip{background:var(--red)} .card.limit .chip,.card.forecast .chip{background:var(--blue)}
+.card h3{font-size:15px;margin:6px 0 4px}
+.card .headline{font-weight:600;margin:0 0 6px}
+.card p{margin:0 0 8px}
+.card .what{color:var(--muted);font-size:13.5px}
+.card ul{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
+a.n{color:inherit;text-decoration:none;border-bottom:1px dotted #9ca3af;font-variant-numeric:tabular-nums;
+ cursor:pointer}
+a.n:hover{background:#eef2ff;border-bottom-color:var(--blue)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;
+ letter-spacing:.3px;padding:5px 6px;border-bottom:1px solid var(--line)}
+td{padding:6px;border-bottom:1px solid #f1f2f4;vertical-align:top}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.date{white-space:nowrap;font-variant-numeric:tabular-nums}
+.del{background:none;border:0;color:#b91c1c;cursor:pointer;font-size:14px;padding:0 4px}
+.muted{color:var(--muted)}
+.empty{color:var(--muted);padding:26px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+#drawer{position:fixed;top:0;right:0;height:100%;width:min(520px,92vw);background:#fff;
+ border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(15,23,42,.12);z-index:20;
+ transform:translateX(105%);transition:transform .18s ease;display:flex;flex-direction:column}
+#drawer.open{transform:none}
+#drawer header{background:#fff;color:var(--ink);border-bottom:1px solid var(--line);position:static}
+#drawer header .brand{font-size:15px}
+#drawer .body{overflow:auto;padding:16px 18px 40px}
+#drawer .close{margin-left:auto;background:#f3f4f6;color:var(--ink);border:1px solid var(--line)}
+.formula{font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f9fafb;
+ border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin:8px 0;direction:ltr;
+ overflow-x:auto}
+.sub{font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#374151;direction:ltr;
+ overflow-x:auto;padding:0 2px}
+ol.steps{padding-left:20px;font-size:13px} ol.steps code{color:#374151}
+footer{padding:6px 20px 26px;color:#9ca3af;font-size:12px}
+footer span{direction:ltr}
+#status{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111827;color:#fff;
+ padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30}
+#status.show{opacity:1}
+#status.bad{background:#991b1b}
+.side{position:fixed;left:50%;top:18%;transform:translateX(-50%);width:min(520px,92vw);background:#fff;
+ border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px rgba(15,23,42,.2);z-index:25;
+ padding:18px 20px;display:none}
+.side.open{display:block}
+.side h3{margin:0 0 10px;font-size:16px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Burhan</div>
+  <button id="btn-report" class="primary">Report</button>
+  <button id="btn-settings">Settings</button>
+  <button id="btn-update">Update</button>
+  <button id="btn-quit">Quit</button>
+
+</header>
+
+<main>
+  <div>
+    <section class="panel">
+      <h2>Add a record</h2>
+      <div class="grid">
+        <div><label for="f-date">Date</label><input id="f-date" type="date"></div>
+        <div><label for="f-platform">Platform</label>
+          <input id="f-platform" list="platforms" placeholder="tiktok, facebook…" dir="auto">
+          <datalist id="platforms"></datalist>
+        </div>
+      </div>
+      <div class="grid" id="metric-inputs"></div>
+      <label for="f-note">Note (optional)</label>
+      <input id="f-note" placeholder="إيه اللي كان مختلف في اليوم ده؟" dir="auto">
+      <div class="row" style="margin-top:12px">
+        <button class="act" id="btn-add">Add record</button>
+        <span class="muted" id="add-hint">Empty fields are not recorded.</span>
+      </div>
+    </section>
+
+    <section class="panel" style="margin-top:16px">
+      <h2>Records <span id="rec-count" class="muted"></span></h2>
+      <div id="records"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="ghost" id="btn-import">Read a CSV</button>
+        <span class="muted">one row per day, with a date column</span>
+      </div>
+    </section>
+  </div>
+
+  <div>
+    <section class="panel">
+      <h2>Metric</h2>
+      <div class="chips" id="metric-chips"></div>
+      <h2>Platform</h2>
+      <div class="chips" id="platform-chips"></div>
+    </section>
+    <div id="cards"></div>
+  </div>
+</main>
+
+<div id="drawer">
+  <header><div class="brand" id="drawer-title">The calculation</div>
+    <button class="close" id="drawer-close">Close</button></header>
+  <div class="body" id="drawer-body"></div>
+</div>
+
+<div class="side" id="settings-panel">
+  <h3>Settings</h3>
+  <p class="muted">Two conventions, and only two. They are not facts: a stricter alpha makes every judgment harder to reach.</p>
+  <div class="grid">
+    <div><label for="s-alpha">Significance level (alpha)</label><input id="s-alpha" type="number" step="0.01" min="0.001" max="0.999"></div>
+    <div><label for="s-power">Power</label><input id="s-power" type="number" step="0.05" min="0.05" max="0.999"></div>
+  </div>
+  <div class="row" style="margin-top:12px"><button class="act" id="s-save">Save</button>
+    <button class="ghost" data-close="settings-panel">Cancel</button></div>
+</div>
+
+<div class="side" id="update-panel">
+  <h3>Update</h3>
+  <div id="update-body" class="muted">Checking…</div>
+  <div class="row" style="margin-top:12px">
+    <button class="act" id="u-apply" style="display:none">Install it</button>
+    <button class="ghost" data-close="update-panel">Close</button>
+  </div>
+</div>
+
+<div class="side" id="import-panel">
+  <h3>Read a CSV</h3>
+  <p class="muted">Paste the file here. A date column and one column per number. Every row keeps the file's hash as its source.</p>
+  <textarea id="import-text" rows="8" placeholder="date,platform,reach,likes&#10;2026-12-15,tiktok,2200,40"></textarea>
+  <div class="row" style="margin-top:12px"><button class="act" id="i-go">Read it</button>
+    <button class="ghost" data-close="import-panel">Cancel</button></div>
+</div>
+
+<footer id="foot"><span id="path"></span></footer>
+
+<div id="status"></div>
+
+<script>
+const K = new URLSearchParams(location.search).get("k") || "";
+const api = (path, body) => fetch(path + (path.includes("?") ? "&" : "?") + "k=" + encodeURIComponent(K),
+  body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"},
+                             body: JSON.stringify(body)}).then(async r => {
+  const data = await r.json().catch(() => ({error: "the server sent something unreadable"}));
+  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+});
+
+let STATE = null, METRIC = null, PLATFORM = null, CALCS = {};
+
+function status(text, bad) {
+  const el = document.getElementById("status");
+  el.textContent = text; el.className = "show" + (bad ? " bad" : "");
+  clearTimeout(status._t); status._t = setTimeout(() => el.className = "", 2600);
+}
+const el = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function loadState() {
+  STATE = await api("/api/state");
+  el("path").textContent = "version " + STATE.version + " · data file " + STATE.data_path;
+  document.querySelector("header .brand").innerHTML =
+    'Burhan <span>' + esc(STATE.version) + '</span>';
+  document.title = "Burhan " + STATE.version + " — his numbers, and the arithmetic";
+  const dateInput = el("f-date");
+  if (!dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
+  const list = el("platforms");
+  list.innerHTML = STATE.platforms.filter(Boolean).map(p => `<option value="${esc(p)}">`).join("");
+  const metrics = STATE.metrics.length ? STATE.metrics : [];
+  el("metric-inputs").innerHTML = metrics.map(m => `
+    <div><label for="in-${esc(m.key)}">${esc(m.label)}${m.unit ? " (" + esc(m.unit) + ")" : ""}</label>
+    <input id="in-${esc(m.key)}" data-metric="${esc(m.key)}" type="number" step="any" inputmode="decimal"></div>`).join("");
+  renderRecords();
+  renderChips();
+}
+
+function renderRecords() {
+  const rows = STATE.records.slice().reverse();
+  el("rec-count").textContent = rows.length ? "(" + rows.length + ")" : "";
+  if (!rows.length) {
+    el("records").innerHTML = `<div class="empty">No records yet. Add today's numbers on the left.</div>`;
+    return;
+  }
+  const metrics = STATE.metrics.map(m => m.key);
+  el("records").innerHTML = `<table><thead><tr><th>Date</th><th>Platform</th><th>Numbers</th><th></th></tr></thead><tbody>` +
+    rows.slice(0, 30).map(r => {
+      const values = metrics.filter(k => r.values[k] !== undefined)
+        .map(k => `<span class="muted">${esc(STATE.labels[k] || k)}</span> <b>${Number(r.values[k]).toLocaleString()}</b>`)
+        .join(" · ");
+      return `<tr><td class="date">${esc(r.date)}</td><td dir="auto">${esc(r.platform || "—")}</td>
+        <td>${values}</td><td style="text-align:right"><button class="del" data-del="${esc(r.id)}"
+        title="Delete this record">✕</button></td></tr>`;
+    }).join("") + `</tbody></table>` +
+    (rows.length > 30 ? `<p class="muted" style="margin-top:8px">Showing the newest 30 of ${rows.length}.</p>` : "");
+}
+
+function renderChips() {
+  el("metric-chips").innerHTML = STATE.metrics.map(m => `
+    <button class="chip-btn" data-metric="${esc(m.key)}" aria-pressed="${m.key === METRIC}">
+      ${esc(m.label)}<small>${m.count}</small></button>`).join("");
+  const platforms = ["", ...new Set(STATE.records.map(r => r.platform || ""))];
+  el("platform-chips").innerHTML = platforms.map(p => `
+    <button class="chip-btn" data-platform="${esc(p)}" aria-pressed="${(PLATFORM || "") === p}">
+      ${p ? esc(p) : "All platforms"}</button>`).join("");
+}
+
+async function loadJudge() {
+  if (!METRIC) { el("cards").innerHTML = ""; return; }
+  const q = "/api/judge?metric=" + encodeURIComponent(METRIC) +
+            (PLATFORM ? "&platform=" + encodeURIComponent(PLATFORM) : "");
+  try {
+    const data = await api(q);
+    CALCS = data.calcs || {};
+    if (data.empty) {
+      el("cards").innerHTML = `<div class="empty">No records for ${esc(data.label)} yet.</div>`;
+      return;
+    }
+    let html = (data.groups || []).map(g =>
+      `<section class="group-block" data-group="${esc(g.label)}">` +
+      `<h2 class="group">${esc(g.label)}</h2>` + g.cards.map(cardHTML).join("") +
+      `</section>`).join("");
+    if ((data.comparisons || []).length) {
+      html += `<section class="group-block" data-group="Across platforms">` +
+        `<h2 class="group">Across platforms</h2>` +
+        `<p class="muted" style="margin:0 0 6px">Different populations, different scales: ` +
+        `compared with each other rather than fitted with one line.</p>` +
+        data.comparisons.map(cardHTML).join("") + `</section>`;
+    }
+    el("cards").innerHTML = html;
+    if (!window._judgeLabel || window._judgeLabel !== data.label) window._judgeLabel = data.label;
+  } catch (e) { status(e.message, true); }
+}
+
+function cardHTML(c) {
+  return `<article class="card ${esc(c.state)}">
+    <span class="chip">${esc(c.state_label)}</span>
+    <h3>${esc(c.title)}</h3>
+    <p class="headline">${c.headline}</p>
+    <p>${c.detail}</p>
+    ${c.what ? `<p class="what">${c.what}</p>` : ""}
+    ${(c.caveats || []).length ? `<ul>${c.caveats.map(x => `<li>${x}</li>`).join("")}</ul>` : ""}
+  </article>`;
+}
+
+function closeDrawer() {
+  el("drawer").classList.remove("open");
+  el("drawer-body").innerHTML = "";
+  el("drawer-title").textContent = "The calculation";
+}
+
+function showCalc(id, context) {
+  const calc = CALCS[id];
+  if (!calc) return;
+  el("drawer-title").textContent = calc.label + (context ? " — " + context : "");
+  const steps = (calc.steps || []).map(s =>
+    `<li>${esc(s.label)}: <code>${esc(s.expr)}</code> = <b>${esc(s.value)}</b></li>`).join("");
+  const inputs = (calc.inputs || []).map(i =>
+    `<tr><td>${esc(i.name)}</td><td dir="auto">${esc(i.value)}</td><td class="muted">${esc(i.source)}</td></tr>`).join("");
+  el("drawer-body").innerHTML = `
+    <p style="font-size:22px;font-weight:700;margin:0 0 4px">${esc(calc.text)}${calc.unit ? " " + esc(calc.unit) : ""}</p>
+    <p class="muted" style="margin:0 0 12px">${esc(calc.label)} · <span class="muted">${esc(calc.id)}</span></p>
+    ${calc.formula ? `<div class="formula">${esc(calc.formula)}</div>` : ""}
+    ${calc.substituted ? `<div class="sub">= ${esc(calc.substituted)}</div>` : ""}
+    ${steps ? `<ol class="steps">${steps}</ol>` : ""}
+    ${inputs ? `<table style="margin-top:10px"><thead><tr><th>Input</th><th>Value</th><th>Where it came from</th></tr></thead><tbody>${inputs}</tbody></table>` : ""}
+    ${calc.note ? `<p class="muted" style="margin-top:12px">${esc(calc.note)}</p>` : ""}`;
+  el("drawer").classList.add("open");
+}
+
+document.addEventListener("click", async (e) => {
+  const num = e.target.closest("a.n");
+  if (num) {
+    e.preventDefault();
+    const block = num.closest(".group-block");
+    showCalc(num.dataset.c, block ? block.dataset.group : "");
+    return;
+  }
+  const metricBtn = e.target.closest("[data-metric]");
+  if (metricBtn && metricBtn.classList.contains("chip-btn")) {
+    METRIC = metricBtn.dataset.metric; PLATFORM = null;
+    closeDrawer(); CALCS = {};
+    renderChips(); loadJudge(); return;
+  }
+  const platBtn = e.target.closest("[data-platform]");
+  if (platBtn) {
+    PLATFORM = platBtn.dataset.platform || null;
+    closeDrawer(); CALCS = {};
+    renderChips(); loadJudge(); return;
+  }
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    if (!confirm("Delete this record?")) return;
+    try { closeDrawer(); await api("/api/delete", {id: del.dataset.del}); await loadState(); await loadJudge();
+          status("Record deleted"); } catch (err) { status(err.message, true); }
+    return;
+  }
+  const close = e.target.closest("[data-close]");
+  if (close) { el(close.dataset.close).classList.remove("open"); }
+});
+
+el("drawer-close").onclick = closeDrawer;
+
+el("btn-add").onclick = async () => {
+  const values = {};
+  document.querySelectorAll("[data-metric]").forEach(inp => {
+    if (inp.value !== "") values[inp.dataset.metric] = inp.value;
+  });
+  try {
+    await api("/api/add", {date: el("f-date").value, platform: el("f-platform").value,
+                           values, note: el("f-note").value});
+    el("f-note").value = "";
+    document.querySelectorAll("[data-metric]").forEach(inp => inp.value = "");
+    closeDrawer();
+    await loadState();
+    if (!METRIC) { METRIC = STATE.metrics.find(m => m.count)?.key || null; renderChips(); }
+    await loadJudge();
+    status("Record added");
+  } catch (err) { status(err.message, true); }
+};
+
+el("btn-report").onclick = async () => {
+  try {
+    const r = await api("/api/report", {});
+    window.open("/report?k=" + encodeURIComponent(K), "_blank");
+    status("Report built: " + r.calcs + " calculations");
+  } catch (err) { status(err.message, true); }
+};
+
+el("btn-settings").onclick = () => {
+  el("s-alpha").value = STATE.settings.alpha;
+  el("s-power").value = STATE.settings.power;
+  el("settings-panel").classList.add("open");
+};
+
+el("s-save").onclick = async () => {
+  try {
+    await api("/api/settings", {alpha: parseFloat(el("s-alpha").value),
+                                power: parseFloat(el("s-power").value)});
+    el("settings-panel").classList.remove("open");
+    await loadState(); await loadJudge(); status("Settings saved");
+  } catch (err) { status(err.message, true); }
+};
+
+el("btn-update").onclick = async () => {
+  el("update-panel").classList.add("open");
+  el("update-body").innerHTML = "Checking…";
+  el("u-apply").style.display = "none";
+  try {
+    const r = await api("/api/update", {apply: false});
+    if (!r.ok) { el("update-body").innerHTML = "Could not check: " + esc(r.error || "unknown"); return; }
+    if (!r.newer) {
+      el("update-body").innerHTML = `This is the newest version <b>${esc(r.local)}</b>.`;
+      return;
+    }
+    el("update-body").innerHTML = `Installed <b>${esc(r.local)}</b>, available <b>${esc(r.remote)}</b>.` +
+      (r.notes ? `<br><span class="muted">${esc(r.notes)}</span>` : "");
+    el("u-apply").style.display = "inline-block";
+  } catch (err) { el("update-body").textContent = err.message; }
+};
+
+el("u-apply").onclick = async () => {
+  el("update-body").textContent = "Downloading, checking every file's hash, and running the new version's own self-test…";
+  try {
+    const r = await api("/api/update", {apply: true});
+    if (!r.ok) {
+      el("update-body").innerHTML = `<b style="color:#991b1b">Nothing was changed.</b><br>${esc(r.error || "")}` +
+        (r.log ? `<pre style="font-size:12px;overflow:auto">${esc(r.log)}</pre>` : "");
+      return;
+    }
+    el("update-body").innerHTML = `Updated to <b>${esc(r.to)}</b>. Close this window and open Burhan again to use it.`;
+    el("u-apply").style.display = "none";
+  } catch (err) { el("update-body").textContent = err.message; }
+};
+
+el("btn-import").onclick = () => el("import-panel").classList.add("open");
+el("i-go").onclick = async () => {
+  try {
+    const r = await api("/api/import", {csv: el("import-text").value});
+    el("import-panel").classList.remove("open");
+    el("import-text").value = "";
+    await loadState(); await loadJudge();
+    status(r.skipped ? "That file was already read" : ("Read " + r.added + " record(s)"));
+  } catch (err) { status(err.message, true); }
+};
+
+el("btn-quit").onclick = async () => {
+  await api("/api/quit", {});
+  document.body.innerHTML = `<div style="padding:60px;text-align:center;font-size:18px">
+    Burhan is closed. Open it again from its icon.</div>`;
+};
+
+loadState().then(() => {
+  const first = STATE.metrics.find(m => m.count > 0);
+  if (first) { METRIC = first.key; renderChips(); loadJudge(); }
+  else {
+    el("cards").innerHTML = `<div class="empty" style="text-align:left">
+      <p style="margin:0 0 10px;font-size:16px;color:var(--ink);font-weight:600">
+        Three steps, and the arithmetic is the fourth.</p>
+      <p style="margin:0 0 6px">1. Put today's date, the platform, and whatever numbers you
+        have in the fields on the left. Empty fields are simply not recorded.</p>
+      <p style="margin:0 0 6px">2. Press <b>Add record</b>. Do it again tomorrow: the
+        judgments need several days before they can say anything.</p>
+      <p style="margin:0">3. Pick a metric above. Every number in a card opens the
+        calculation that produced it.</p></div>`;
+    const first = document.querySelector("#metric-inputs input");
+    if (first) first.focus();
+  }
+});
+</script>
+</body>
+</html>

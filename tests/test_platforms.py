@@ -72,6 +72,21 @@ class Platforms(unittest.TestCase):
         self.assertIn("different populations", text)
         self.assertNotIn("carry no calculation", run(["report", "--out", path], self.home))
 
+    def test_the_report_keeps_the_platforms_apart_and_flags_the_small_one(self):
+        path = os.path.join(self.home, "mixed.html")
+        run(["report", "--out", path], self.home)
+        with io.open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn("Reach \u00b7 tiktok", text)
+        self.assertIn("Reach \u00b7 facebook", text)
+        self.assertIn("Reach across platforms", text)
+        # the four-record platform must not borrow the ten-record one's trend
+        start = text.index("Reach \u00b7 facebook")
+        end = text.index("Reach across platforms")
+        block = text[start:end]
+        self.assertIn("cannot decide a trend", block)
+        self.assertNotIn("Theil-Sen slope is", block)
+
     def test_a_single_platform_report_has_no_platform_suffix(self):
         run(["add", "--date", "2026-12-20", "--platform", "tiktok", "--set", "saves=3"],
             self.home)

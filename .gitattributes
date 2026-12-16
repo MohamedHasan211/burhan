@@ -1,0 +1,9 @@
+# The updater checks every shipped file against a sha256 in manifest.json, and GitHub
+# serves the bytes it stores. A checkout that rewrites line endings changes those bytes,
+# so nothing here is converted: what is committed is what is served and what is checked
+# out, on every system. Files that Windows runs itself are committed with CRLF, because
+# cmd.exe misreads a multi-line block in a .cmd file that has bare LF endings.
+* -text
+*.cmd -text
+*.bat -text
+*.ps1 -text
