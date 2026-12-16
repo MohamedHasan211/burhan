@@ -1,0 +1,179 @@
+# برهان · Burhan
+
+Judges his numbers with mathematics, and shows the arithmetic behind every number
+on the screen.
+
+Burhan does not know what a good number is. It knows what his own records can and
+cannot distinguish, and it says which of the two it is doing. There is no score, no
+rating, no threshold that was picked for him. Every figure is a link: click it and
+you get the formula, his numbers substituted into it, the intermediate steps, and
+the source of every input.
+
+## Install
+
+One command in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/MohamedHasan211/burhan/main/install.ps1 | iex
+```
+
+It downloads the tool, copies it to `%USERPROFILE%\burhan`, writes the `burhan`
+command, and runs the installed copy's own self-test. If the self-test fails the
+install says it failed and exits non-zero; it never reports a success it did not see.
+
+Offline install: download the repository (Code → Download ZIP), extract it, then
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1 -Offline
+```
+
+## The first three things to do
+
+```
+burhan add --date 2026-12-15 --platform tiktok --set reach=2200 --set likes=40 --set comments=6 --set saves=9
+burhan judge --all
+burhan report --open
+```
+
+`add` records one day. `judge` prints the verdicts with their arithmetic. `report`
+writes one HTML file and opens it.
+
+## Every command
+
+```
+add        record one day of numbers
+list       show the records, newest last
+series     which series exist, how long, over what span
+show       one series with the source of every record, and its level
+judge      every judgment a metric supports (--metric reach, or --all)
+trend      is there a direction
+point      is this value outside his own record (--value 3000)
+compare    before and after a date (--cut 2026-12-08)
+ratio      a rate, pooled, with its interval (--key engagement_rate)
+report     one HTML file with the numbers, the verdicts and every calculation
+import     records from a CSV or a JSON file
+ingest     read every CSV in a folder, each file exactly once
+watch      keep reading a folder as files arrive
+export     write the whole data file somewhere
+settings   the two conventions, alpha and power
+demo       a labelled demo, kept apart from his record
+doctor     what this machine has, and what the tool will do with it
+selftest   check the tool itself, with values known outside this code
+update     check for a newer version and install it
+version    which version this is
+```
+
+`run.bat` is the same list as a numbered menu.
+
+## The six things a judgment can say
+
+| state | what it means |
+|---|---|
+| measured | a description of the data, no claim in it |
+| decided | the test reaches the significance level printed on the card |
+| inside the noise | the difference is inside what the data's own spread allows |
+| impossible with this data | with this many records no test of this kind can reach that level, and the arithmetic that makes it impossible is on the card |
+| limit of this data | what this much data could detect, so he knows what it cannot |
+| forecast, not a promise | an interval for the next record, never a single number |
+
+The fourth one is the point of the tool. With three records a trend test cannot
+reach any sane level, and the card says so with the number `2/3! = 0.33` in it,
+rather than reporting "no trend". Those are different statements and only one of
+them is true.
+
+## The mathematics, and why each part earned its place
+
+- **Ratios** — engagement rate, save rate, share rate, reach per follower, booking
+  rate, revenue per booking, cost per booking. A ratio is computed only when both
+  of its parts are in the same record, and it is pooled across records rather than
+  averaged, so a record with more reach carries the weight it deserves.
+- **Statistics** — mean, median, sample standard deviation, median absolute
+  deviation, quantiles, coefficient of variation, standard error, and a t interval
+  for the mean. The median and the MAD are there because one wild post should not
+  decide what "normal" is for the rest.
+- **Probability** — the normal, Student's t, the binomial and the Poisson, each
+  implemented here and each tested against a published table value or an exact
+  count. Proportions get a Wilson interval and an exact Clopper-Pearson interval,
+  and the report prints both so the approximation can be seen against the exact one.
+- **Trend** — Mann-Kendall for "is there a direction" without assuming the trend is
+  a straight line (with an exact permutation count up to seven records), Theil-Sen
+  for a slope one wild record cannot drag, Sen's interval for that slope, least
+  squares for the line and R², and compound growth for a rate that means something
+  over time.
+- **Power** — the smallest difference his data could detect, and how many records a
+  change of a given size would need. This is the branch that keeps the tool honest:
+  it turns "no difference found" into "a difference smaller than this would have
+  been invisible", which is what the data actually says.
+
+Every one of those has a test against a value that does not come from this code:
+table values for the t distribution, `2/1024` for a binomial tail, `2/70` for
+Fisher on a perfect table, `2/120` for the exact Mann-Kendall p on five rising
+points, slope 0.6 and R² 0.6 for the textbook least-squares series.
+
+## What it does not do
+
+- It does not read his accounts. Nothing is fetched from a platform.
+- It does not decide from a threshold. The only two numbers that are conventions
+  are alpha and power, they are printed on every card that used them, and
+  `burhan settings --alpha 0.01` changes them.
+- It does not weight a save above a share, or a follower above a booking. A
+  weighting would be a judgement, and a judgement is not a measurement.
+- It does not forecast past one step, and the forecast is an interval.
+- It does not call a number good or bad.
+
+## Where the numbers come from
+
+`data/burhan.json` holds the records. Every record carries its own source line:
+
+- a number he typed is recorded as typed, with the time;
+- a number from a CSV is recorded with the file name, the line in it, the time it
+  was read, and the file's sha256;
+- a file already read is refused the second time, by that hash, so importing the
+  same export twice cannot double his history;
+- a column he added himself, in his own words, becomes a metric under that name.
+
+Nothing here is believed because it arrived. An imported number is a claim with a
+date on it, and the report shows it beside the day it was read.
+
+## Updating
+
+```
+burhan update --check     look
+burhan update             install
+```
+
+The update downloads the manifest, downloads every file it names, checks each
+file's sha256 against the manifest, runs the new version's own self-test in a
+staging folder, and only then copies it over the installed one. The previous files
+are kept in `data/backup-<version>-<time>`. If anything fails, nothing is replaced
+and the reason is printed. The update path exists in the first version that is
+installed, so it works from that version rather than from a later one.
+
+## Self-test
+
+```
+burhan selftest
+```
+
+prints one line per check and a final count, for example `69 of 69 passed`. Every
+check is a value known independently of this code. If the count is not complete,
+the tool is not in the state it claims to be in.
+
+## Files
+
+- `burhan.py` — the commands
+- `burhan_prob.py` — the distributions
+- `burhan_stats.py` — statistics and the two-sample comparisons
+- `burhan_trend.py` — trend, slope and forecast
+- `burhan_ratio.py` — the ratios and their formulas
+- `burhan_calc.py` — the number and its arithmetic, held together
+- `burhan_judge.py` — the verdicts
+- `burhan_report.py` — the HTML report, and the check that every number on it
+  carries a calculation
+- `burhan_store.py` — the records, their sources, and the CSV ingest
+- `burhan_update.py` — the update path
+- `burhan_doctor.py` — the environment
+- `burhan_selftest.py` — the checks
+- `install.ps1`, `install.py`, `run.bat` — installation and the menu
+- `tests/` — the same checks plus end-to-end runs of every command and of the
+  update path
