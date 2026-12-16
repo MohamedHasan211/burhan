@@ -1,0 +1,118 @@
+name: diag cli
+
+# تشخيص فقط: الأمر القديم (burhan) على تركيب نضيف وعلى فولدر مترقّي من 1.0.1.
+# مابيغيّرش أي ملف من الأداة، ومابينشرش حاجة، وصلاحية الجوب قراية بس.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: fresh install into a folder with a space
+        shell: pwsh
+        run: |
+          $t = Join-Path $env:USERPROFILE "Burhan Cli Folder"
+          python install.py --target "$t" --no-path
+          if ($LASTEXITCODE -ne 0) { throw "install failed" }
+          "DIAG_TARGET=$t" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Get-ChildItem $t | Select-Object Name,Length | Format-Table -AutoSize | Out-String | Write-Host
+          $l = Join-Path $t "Burhan.cmd"
+          Write-Host ("Burhan.cmd: " + (Get-Item $l).Length + " bytes, " + (Get-FileHash $l -Algorithm SHA256).Hash.ToLower())
+          $b = Join-Path $t "burhan.bat"
+          if (Test-Path $b) { Write-Host ("burhan.bat: " + (Get-Item $b).Length + " bytes") } else { Write-Host "burhan.bat: MISSING" }
+
+      - name: the legacy command on the fresh install
+        shell: pwsh
+        run: |
+          $t = $env:DIAG_TARGET
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "cli-data"
+          Write-Host "--- burhan.bat version ---"
+          & (Join-Path $t "burhan.bat") version
+          Write-Host "exit=$LASTEXITCODE"
+          Write-Host "--- Burhan.cmd version (argument dispatch) ---"
+          & (Join-Path $t "Burhan.cmd") version
+          Write-Host "exit=$LASTEXITCODE"
+          Write-Host "--- cmd /c burhan.bat add ---"
+          cmd.exe /c "cd /d `"$t`" && burhan.bat add --date 2026-12-16 --platform tiktok --set reach=1000 --set likes=20"
+          Write-Host "exit=$LASTEXITCODE"
+          Write-Host "--- list ---"
+          & (Join-Path $t "burhan.bat") list
+          Write-Host "exit=$LASTEXITCODE"
+          Write-Host "--- no args must open the window, not the CLI ---"
+          $log = Join-Path $env:RUNNER_TEMP "cli-ui.log"
+          $start = Join-Path $env:TEMP "burhan-start.log"
+          if (Test-Path $log) { Remove-Item $log -Force }
+          if (Test-Path $start) { Remove-Item $start -Force }
+          $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_UI_PORT = "8821"
+          Start-Process -FilePath (Join-Path $t "Burhan.cmd") -WorkingDirectory $t
+          $url = $null
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
+          }
+          Write-Host "window url=$url"
+          Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
+
+      - name: upgrade a 1.0.1 folder, then run the legacy command there
+        shell: pwsh
+        run: |
+          $prev = Join-Path $env:RUNNER_TEMP "Burhan 1.0.1 Folder"
+          git worktree add "$prev" f5be760af239
+          if ($LASTEXITCODE -ne 0) { throw "could not check out 1.0.1" }
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "cli-upgrade-data"
+          python "$prev\burhan.py" add --date 2026-12-10 --platform tiktok --set reach=2200 --set likes=44
+          if ($LASTEXITCODE -ne 0) { throw "could not add a record" }
+          Write-Host "--- 1.0.1 legacy command before the upgrade ---"
+          & (Join-Path $prev "run.bat") version
+          Write-Host "exit=$LASTEXITCODE"
+          Write-Host "--- the 1.0.1 updater installs this tree ---"
+          $env:BURHAN_UPDATE_BASE = $env:GITHUB_WORKSPACE
+          python "$prev\burhan.py" update
+          Write-Host "update exit=$LASTEXITCODE"
+          Write-Host "--- what the folder holds after the upgrade ---"
+          Get-ChildItem $prev | Select-Object Name,Length | Format-Table -AutoSize | Out-String | Write-Host
+          $m = Get-Content (Join-Path $prev "manifest.json") -Raw | ConvertFrom-Json
+          Write-Host "folder manifest.json version: $($m.version)"
+          $has = $m.files.PSObject.Properties.Name -contains "Burhan.cmd"
+          Write-Host "folder manifest.json names Burhan.cmd: $has"
+          Write-Host "--- legacy command from the upgraded folder ---"
+          & (Join-Path $prev "Burhan.cmd") version
+          Write-Host "exit=$LASTEXITCODE"
+          & (Join-Path $prev "Burhan.cmd") list
+          Write-Host "list exit=$LASTEXITCODE"
+          Write-Host "--- no args from the upgraded folder opens the window ---"
+          $log = Join-Path $env:RUNNER_TEMP "upgraded-ui.log"
+          $start = Join-Path $env:TEMP "burhan-start.log"
+          if (Test-Path $log) { Remove-Item $log -Force }
+          if (Test-Path $start) { Remove-Item $start -Force }
+          $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_UI_PORT = "8822"
+          Start-Process -FilePath (Join-Path $prev "Burhan.cmd") -WorkingDirectory $prev
+          $url = $null
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
+          }
+          Write-Host "upgraded window url=$url"
+          if (Test-Path $start) { Write-Host "--- launcher log ---"; Get-Content $start }
+          Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
+
+      - name: cleanup
+        if: always()
+        shell: pwsh
+        run: Get-Process python,pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
