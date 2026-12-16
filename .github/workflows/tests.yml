@@ -350,6 +350,7 @@ jobs:
           "BURHAN_URL=$url" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "the launcher opened: $url"
       - name: click every control in a real browser
+        timeout-minutes: 10
         shell: pwsh
         run: |
           $shots = Join-Path $env:RUNNER_TEMP "shots"
@@ -405,6 +406,7 @@ jobs:
           Write-Host "data home: $env:BURHAN_HOME"
           Write-Host "exports folder: $exports"
       - name: open the window and start the worker from the panel
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $target = $env:BURHAN_TARGET
@@ -415,6 +417,7 @@ jobs:
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-worker-data"
           # waits for the previous window to exit, then launches with bounded retries and a
           # printed reason for every refusal
+          $env:BURHAN_PANEL_TIMEOUT = "240"
           $url = ./tests/start-window.ps1 -Launcher (Join-Path $target "Burhan.cmd") -Log $log -Port 8811
           $shots = Join-Path $env:RUNNER_TEMP "worker-shots"
           node tests/worker-panel.mjs start "$url" "$env:BURHAN_EXPORTS" "$shots"
@@ -444,6 +447,7 @@ jobs:
           if (-not $read) { throw "no item-end line reading second.csv" }
           Write-Host "read line: $read"
       - name: the panel shows it, then the stop names the window
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $target = $env:BURHAN_TARGET
@@ -451,6 +455,7 @@ jobs:
           $env:BURHAN_UI_PORT = "8812"
           $env:BURHAN_UI_LOG = $log
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-worker-data"
+          $env:BURHAN_PANEL_TIMEOUT = "240"
           $url = ./tests/start-window.ps1 -Launcher (Join-Path $target "Burhan.cmd") -Log $log -Port 8812
           node tests/worker-panel.mjs after "$url" (Join-Path $env:RUNNER_TEMP "worker-shots")
           if ($LASTEXITCODE -ne 0) { throw "the panel did not show the read or did not stop the worker" }
@@ -459,6 +464,7 @@ jobs:
           if (-not $stop) { throw "no stop line naming the window" }
           Write-Host "stop line: $stop"
       - name: a killed worker is started again, and the log says why
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $target = $env:BURHAN_TARGET
@@ -468,6 +474,7 @@ jobs:
           $log = Join-Path $env:RUNNER_TEMP "burhan-worker-ui3.log"
           $env:BURHAN_UI_PORT = "8813"
           $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_PANEL_TIMEOUT = "240"
           $url = ./tests/start-window.ps1 -Launcher (Join-Path $target "Burhan.cmd") -Log $log -Port 8813
           node tests/worker-panel.mjs start "$url" "$env:BURHAN_EXPORTS" (Join-Path $env:RUNNER_TEMP "worker-shots")
           if ($LASTEXITCODE -ne 0) { throw "the worker did not start again" }
@@ -486,6 +493,12 @@ jobs:
           if (-not $respawn) { throw "the worker was killed and nothing was written about it" }
           Write-Host "respawn line: $respawn"
           if ($respawn -notmatch "exit_code") { throw "the respawn line carries no exit code" }
+          # the two lines that prove the panel and the log agree
+          Write-Host "--- the respawn line, as the runner asked for it ---"
+          Write-Host $respawn
+          Write-Host "--- every Earlier: line the panel could show ---"
+          Get-Content (Join-Path $env:BURHAN_HOME "worker.log") |
+            Where-Object { $_ -match '"kind": "respawn"' } | ForEach-Object { Write-Host $_ }
       - name: the logs and the screenshots, whatever happened
         if: always()
         shell: pwsh

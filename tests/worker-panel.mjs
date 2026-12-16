@@ -114,55 +114,126 @@ const panel = () => page.evaluate(() => ({
     .map((e) => e.innerText.replace(/\n+/g, " | ")),
 }));
 
-await page.goto(url, { waitUntil: "networkidle2" });
-await page.waitForSelector("#worker-panel");
+// ---------------------------------------------------------------- the run itself
+//
+// Every wait here is bounded and every step prints its name with the time, so a stall
+// names the call that stalled instead of looking like a dead job. There is also a
+// watchdog: whatever is running when it fires, the process ends with a line that says
+// where it was. A panel that cannot start the worker in a given environment has to fail
+// as a line, not as silence.
 
-if (mode === "start") {
-  if (!folder) fail("no folder given for the worker");
-  say("1. setting the folder and starting the worker from the panel");
-  await page.$eval("#w-folder", (e, v) => { e.value = v; }, folder);
-  await page.click("#w-start");
-  await page.waitForFunction(
-    () => document.getElementById("worker-state").textContent === "running", { timeout: 60000 });
-  const first = await panel();
-  say("  state: " + first.state + " | " + first.sentence);
-  say("  start disabled: " + first.startDisabled + ", stop disabled: " + first.stopDisabled);
-  if (!first.startDisabled || first.stopDisabled) {
-    fail("the buttons do not follow the state while it runs");
+const WHERE = { at: "starting" };
+const step = (name) => {
+  WHERE.at = name;
+  say("[" + new Date().toISOString().slice(11, 19) + "] " + name);
+};
+const WATCHDOG_SECONDS = Number(process.env.BURHAN_PANEL_TIMEOUT || 240);
+const watchdog = setTimeout(async () => {
+  console.error("FAILED: the panel step was still at \"" + WHERE.at + "\" after " +
+                WATCHDOG_SECONDS + " seconds, so it was stopped.");
+  try { await dumpEverything(); } catch (err) { console.error("  (and the dump failed: " + err.message + ")"); }
+  process.exit(1);
+}, WATCHDOG_SECONDS * 1000);
+
+async function dumpEverything() {
+  console.log("--- the panel, as it stands ---");
+  try {
+    const state = await Promise.race([
+      panel(),
+      new Promise((_r, reject) => setTimeout(() => reject(new Error("the page did not answer")), 10000)),
+    ]);
+    console.log("state: " + state.state);
+    console.log("sentence: " + state.sentence);
+    console.log("history: " + (state.history || "(none)"));
+    for (const block of state.blocks) console.log("block: " + block.slice(0, 200));
+  } catch (err) {
+    console.log("could not read the panel: " + err.message);
   }
-  await shot("worker-panel-running");
-  say("2. closing the window from the page; the worker is a separate process");
-  await page.click("#btn-quit");
-  await new Promise((r) => setTimeout(r, 1500));
-  const closed = await page.evaluate(() => document.body.innerText);
-  if (!closed.includes("Burhan is closed")) fail("the window did not close");
-  say("  the window is closed");
-} else {
-  say("3. opening the window again to read what the worker did while it was closed");
-  await page.waitForFunction(() => {
-    const blocks = document.querySelectorAll("#worker-body .wblock");
-    return blocks.length >= 3 && /read/i.test(blocks[2].innerText);
-  }, { timeout: 60000 });
-  const after = await panel();
-  say("  state: " + after.state + " | " + after.sentence);
-  for (const block of after.blocks) say("  block: " + block.slice(0, 200));
-  if (!/read/i.test(after.blocks[2] || "")) fail("the last attempt does not show a read");
-  await shot("worker-panel-after-close");
-  say("4. stopping the worker from the panel");
-  await page.click("#w-stop");
-  await page.waitForFunction(
-    () => document.getElementById("worker-state").textContent === "stopped", { timeout: 60000 });
-  await new Promise((r) => setTimeout(r, 1200));
-  const stopped = await panel();
-  say("  state: " + stopped.state + " | " + stopped.sentence);
-  if (!/you stopped it from the window/i.test(stopped.sentence)) {
-    fail("the stopped sentence does not name the window: " + stopped.sentence);
+  const home = process.env.BURHAN_HOME;
+  if (home) {
+    const logPath = path.join(home, "worker.log");
+    console.log("--- the worker log: " + logPath + " ---");
+    try {
+      const lines = fs.readFileSync(logPath, "utf8").trim().split("\n");
+      for (const line of lines.slice(-15)) console.log(line);
+      const respawn = lines.filter((line) => line.includes('"kind": "respawn"')).pop();
+      console.log("respawn line: " + (respawn || "(none yet)"));
+    } catch (err) {
+      console.log("the worker log could not be read: " + err.message);
+    }
   }
-  if (stopped.startDisabled || !stopped.stopDisabled) {
-    fail("the buttons do not follow the state while it is stopped");
-  }
-  await shot("worker-panel-stopped");
 }
 
-await browser.close();
-say("done: " + mode);
+try {
+  step("opening the window at " + url);
+  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.waitForSelector("#worker-panel", { timeout: 30000 });
+
+  if (mode === "start") {
+    if (!folder) fail("no folder given for the worker");
+    step("setting the folder and starting the worker from the panel");
+    await page.$eval("#w-folder", (e, v) => { e.value = v; }, folder);
+    await page.click("#w-start");
+    await page.waitForFunction(
+      () => document.getElementById("worker-state").textContent === "running",
+      { timeout: 60000 });
+    const first = await panel();
+    say("  state: " + first.state + " | " + first.sentence);
+    say("  history: " + (first.history || "(none)"));
+    say("  start disabled: " + first.startDisabled + ", stop disabled: " + first.stopDisabled);
+    if (!first.startDisabled || first.stopDisabled) {
+      fail("the buttons do not follow the state while it runs");
+    }
+    step("screenshotting the panel");
+    await shot("worker-panel-running");
+    step("closing the window from the page; the worker is a separate process");
+    await page.click("#btn-quit");
+    await new Promise((r) => setTimeout(r, 1500));
+    const closed = await page.evaluate(() => document.body.innerText);
+    if (!closed.includes("Burhan is closed")) fail("the window did not close");
+    say("  the window is closed");
+  } else {
+    step("opening the window again to read what the worker did while it was closed");
+    await page.waitForFunction(() => {
+      const blocks = document.querySelectorAll("#worker-body .wblock");
+      return blocks.length >= 3 && /read/i.test(blocks[2].innerText);
+    }, { timeout: 60000 });
+    const after = await panel();
+    say("  state: " + after.state + " | " + after.sentence);
+    say("  history: " + (after.history || "(none)"));
+    for (const block of after.blocks) say("  block: " + block.slice(0, 200));
+    if (!/read/i.test(after.blocks[2] || "")) fail("the last attempt does not show a read");
+    step("screenshotting the panel after the closed-window read");
+    await shot("worker-panel-after-close");
+    step("stopping the worker from the panel");
+    await page.click("#w-stop");
+    await page.waitForFunction(
+      () => document.getElementById("worker-state").textContent === "stopped",
+      { timeout: 60000 });
+    await new Promise((r) => setTimeout(r, 1200));
+    const stopped = await panel();
+    say("  state: " + stopped.state + " | " + stopped.sentence);
+    say("  history: " + (stopped.history || "(none)"));
+    if (!/you stopped it from the window/i.test(stopped.sentence)) {
+      fail("the stopped sentence does not name the window: " + stopped.sentence);
+    }
+    if (stopped.startDisabled || !stopped.stopDisabled) {
+      fail("the buttons do not follow the state while it is stopped");
+    }
+    step("screenshotting the panel after the stop");
+    await shot("worker-panel-stopped");
+  }
+  say("done: " + mode);
+} catch (err) {
+  console.error("FAILED at \"" + WHERE.at + "\": " + err.message);
+  process.exitCode = 1;
+  await dumpEverything();
+} finally {
+  clearTimeout(watchdog);
+  step("closing the browser");
+  await Promise.race([
+    browser.close(),
+    new Promise((r) => setTimeout(r, 15000)),
+  ]);
+  process.exit(process.exitCode || 0);
+}
