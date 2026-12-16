@@ -13,11 +13,11 @@
   "burhan_stats.py": "877eba8ad5ae07519538f908d2606345af3b24757df5695d5e8c9eb49cc8c606",
   "burhan_store.py": "5dd4d28a6d3e844e43a9552853c55c6324c125dc7812dd42b45ee1ac116d068a",
   "burhan_trend.py": "977563246812846c4da39d298806b0e06d0bac7567cf730125503deb4632e686",
-  "burhan_ui.html": "6874a4d42cafab3ce2105b750df12b907720e5efd91efe9715ffc88ee9308801",
+  "burhan_ui.html": "11edd6d9ea3113aeacab8d739755a6434433fe7aacfd27a43c26249255c0f502",
   "burhan_ui.py": "18ec4b241b5717fe58f0fd64b1c85a2a1c0f2fcf0ff16d17db33b5bed796ec70",
   "burhan_update.py": "509e44440d653ff8950a8eb599511ac088cfc293ebc1320379cac540108c749b",
   "install.ps1": "c814884c75d0151eca544254eb792fa249820d1264e2d41262b8e854f8fc3631",
-  "install.py": "f6ee77c02e254ace028b301f247a175a1387731e5ce9c5d326dba33a7d0cdacd",
+  "install.py": "ddd935aeec184376e7f6b0d1d9a68fe0e3e2834d7dacaf5529187c017f419ff4",
   "run.bat": "c5b8c5f086a850f37f64c4b280c1dbcfcb0234f4319c59d7bbc0f9b3ca7b6645"
  },
  "notes": "the window: numbers in, judgments out, every number clickable",

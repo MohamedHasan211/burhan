@@ -42,6 +42,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="install.py")
     parser.add_argument("--target")
     parser.add_argument("--no-path", action="store_true")
+    parser.add_argument("--no-shortcut", action="store_true")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
 
@@ -101,7 +102,7 @@ def main(argv=None):
     elif not args.no_path:
         print("add %s to PATH, or run %s directly." % (target, shim))
 
-    if not args.no_path and os.name == "nt":
+    if not args.no_shortcut and os.name == "nt":
         shortcut = make_shortcut(target, quiet=args.quiet)
         if shortcut and not args.quiet:
             print("desktop shortcut: %s" % shortcut)

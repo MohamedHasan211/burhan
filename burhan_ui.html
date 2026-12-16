@@ -263,14 +263,18 @@ async function loadJudge() {
       return;
     }
     let html = (data.groups || []).map(g =>
-      `<h2 class="group">${esc(g.label)}</h2>` + g.cards.map(cardHTML).join("")).join("");
+      `<section class="group-block" data-group="${esc(g.label)}">` +
+      `<h2 class="group">${esc(g.label)}</h2>` + g.cards.map(cardHTML).join("") +
+      `</section>`).join("");
     if ((data.comparisons || []).length) {
-      html += `<h2 class="group">Across platforms</h2>` +
+      html += `<section class="group-block" data-group="Across platforms">` +
+        `<h2 class="group">Across platforms</h2>` +
         `<p class="muted" style="margin:0 0 6px">Different populations, different scales: ` +
         `compared with each other rather than fitted with one line.</p>` +
-        data.comparisons.map(cardHTML).join("");
+        data.comparisons.map(cardHTML).join("") + `</section>`;
     }
     el("cards").innerHTML = html;
+    if (!window._judgeLabel || window._judgeLabel !== data.label) window._judgeLabel = data.label;
   } catch (e) { status(e.message, true); }
 }
 
@@ -285,10 +289,16 @@ function cardHTML(c) {
   </article>`;
 }
 
-function showCalc(id) {
+function closeDrawer() {
+  el("drawer").classList.remove("open");
+  el("drawer-body").innerHTML = "";
+  el("drawer-title").textContent = "The calculation";
+}
+
+function showCalc(id, context) {
   const calc = CALCS[id];
   if (!calc) return;
-  el("drawer-title").textContent = calc.label;
+  el("drawer-title").textContent = calc.label + (context ? " — " + context : "");
   const steps = (calc.steps || []).map(s =>
     `<li>${esc(s.label)}: <code>${esc(s.expr)}</code> = <b>${esc(s.value)}</b></li>`).join("");
   const inputs = (calc.inputs || []).map(i =>
@@ -306,18 +316,28 @@ function showCalc(id) {
 
 document.addEventListener("click", async (e) => {
   const num = e.target.closest("a.n");
-  if (num) { e.preventDefault(); showCalc(num.dataset.c); return; }
+  if (num) {
+    e.preventDefault();
+    const block = num.closest(".group-block");
+    showCalc(num.dataset.c, block ? block.dataset.group : "");
+    return;
+  }
   const metricBtn = e.target.closest("[data-metric]");
   if (metricBtn && metricBtn.classList.contains("chip-btn")) {
     METRIC = metricBtn.dataset.metric; PLATFORM = null;
+    closeDrawer(); CALCS = {};
     renderChips(); loadJudge(); return;
   }
   const platBtn = e.target.closest("[data-platform]");
-  if (platBtn) { PLATFORM = platBtn.dataset.platform || null; renderChips(); loadJudge(); return; }
+  if (platBtn) {
+    PLATFORM = platBtn.dataset.platform || null;
+    closeDrawer(); CALCS = {};
+    renderChips(); loadJudge(); return;
+  }
   const del = e.target.closest("[data-del]");
   if (del) {
     if (!confirm("Delete this record?")) return;
-    try { await api("/api/delete", {id: del.dataset.del}); await loadState(); await loadJudge();
+    try { closeDrawer(); await api("/api/delete", {id: del.dataset.del}); await loadState(); await loadJudge();
           status("Record deleted"); } catch (err) { status(err.message, true); }
     return;
   }
@@ -325,7 +345,7 @@ document.addEventListener("click", async (e) => {
   if (close) { el(close.dataset.close).classList.remove("open"); }
 });
 
-el("drawer-close").onclick = () => el("drawer").classList.remove("open");
+el("drawer-close").onclick = closeDrawer;
 
 el("btn-add").onclick = async () => {
   const values = {};
@@ -337,6 +357,7 @@ el("btn-add").onclick = async () => {
                            values, note: el("f-note").value});
     el("f-note").value = "";
     document.querySelectorAll("[data-metric]").forEach(inp => inp.value = "");
+    closeDrawer();
     await loadState();
     if (!METRIC) { METRIC = STATE.metrics.find(m => m.count)?.key || null; renderChips(); }
     await loadJudge();

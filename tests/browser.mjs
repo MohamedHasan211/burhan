@@ -38,6 +38,7 @@ const text = () => page.evaluate(() => document.body.innerText);
 const waitFor = async (needle, timeout = 8000) => {
   await page.waitForFunction((n) => document.body.innerText.includes(n), { timeout }, needle);
 };
+const settle = (ms = 450) => new Promise((r) => setTimeout(r, ms));
 
 say("1. opening the window");
 await page.goto(URL_, { waitUntil: "networkidle2" });
@@ -96,6 +97,7 @@ for (const t of trendTexts) {
   say("    trend card says: " + t.split("\n").slice(1, 3).join(" / ").slice(0, 120));
   if (!counts.length) fail("a trend card that does not state its own count");
 }
+await settle();
 await shot("03-judgments");
 
 say("5. opening a calculation by clicking a number");
@@ -119,11 +121,52 @@ await shot("04-calculation");
 await page.click("#drawer-close");
 
 say("6. switching platform");
+const beforeSwitch = await page.evaluate(() => ({
+  drawerOpen: document.getElementById("drawer").classList.contains("open"),
+  drawerText: document.getElementById("drawer-body").innerText.replace(/\s+/g, " ").slice(0, 60),
+}));
+say("  drawer before the switch: open=" + beforeSwitch.drawerOpen + " text=" + beforeSwitch.drawerText);
+if (beforeSwitch.drawerOpen) fail("the drawer was still open before the switch");
 await page.click('#platform-chips button[data-platform="facebook"]');
-await page.waitForFunction(() => document.querySelectorAll(".card").length > 0);
-say("  facebook cards: " + (await page.$$eval(".card", (e) => e.length)));
+await page.waitForFunction(() => document.querySelectorAll(".group-block").length >= 1);
+await settle();
+const afterSwitch = await page.evaluate(() => ({
+  open: document.getElementById("drawer").classList.contains("open"),
+  headings: Array.from(document.querySelectorAll("h2.group")).map((h) => h.innerText),
+}));
+say("  after the switch: drawer open=" + afterSwitch.open + ", sections=" + afterSwitch.headings.join(" | "));
+if (afterSwitch.open) fail("the drawer stayed open across a platform change");
 await shot("05-platform");
+
+// the number in the drawer must be the number he clicked, from the platform on screen
+await page.evaluate(() => {
+  const block = Array.from(document.querySelectorAll(".group-block"))
+    .find((b) => b.dataset.group.includes("facebook"));
+  const number = Array.from(block.querySelectorAll("a.n")).find((a) => /\d\.\d/.test(a.innerText));
+  number.click();
+});
+await page.waitForSelector("#drawer.open");
+await settle(400);
+const drawer2 = await page.evaluate(() => ({
+  title: document.getElementById("drawer-title").innerText,
+  body: document.getElementById("drawer-body").innerText.replace(/\s+/g, " "),
+}));
+const clicked = await page.evaluate(() => {
+  const block = Array.from(document.querySelectorAll(".group-block"))
+    .find((b) => b.dataset.group.includes("facebook"));
+  return Array.from(block.querySelectorAll("a.n")).map((a) => a.innerText);
+});
+const shown = drawer2.body.split(" ")[0];
+say("  drawer on facebook: " + drawer2.title);
+say("  clicked " + shown + ", numbers in that block: " + clicked.slice(0, 6).join(" | "));
+if (!drawer2.title.includes("facebook")) fail("the drawer does not name its platform: " + drawer2.title);
+if (!clicked.some((c) => c.split(" ")[0] === shown)) {
+  fail("the drawer shows " + shown + " which is not one of the facebook block's numbers");
+}
+await shot("06-drawer-facebook");
+await page.click("#drawer-close");
 await page.click('#platform-chips button[data-platform=""]');
+await settle();
 
 say("7. settings");
 await page.click("#btn-settings");
