@@ -64,6 +64,8 @@ class Calc(object):
 
     def with_unit(self):
         if self.unit and self.value is not None and not isinstance(self.value, str):
+            if self.unit == "%":
+                return "%s%%" % self.text()
             return "%s %s" % (self.text(), self.unit)
         return self.text()
 

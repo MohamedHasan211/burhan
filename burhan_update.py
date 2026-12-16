@@ -38,6 +38,11 @@ def base():
 
 
 def _read(base_url, name, timeout=30):
+    if "://" not in base_url:
+        if not os.path.isdir(base_url):
+            raise ValueError("no such folder: %s" % base_url)
+        with open(os.path.join(base_url, name), "rb") as fh:
+            return fh.read()
     if os.path.isdir(base_url):
         path = os.path.join(base_url, name)
         with open(path, "rb") as fh:

@@ -59,8 +59,11 @@ def x_axis(rows):
 
 
 def p_text(p):
+    """A p value as it should be read: never as a bare zero."""
     if p is None:
         return "n/a"
+    if p <= 0.0:
+        return "below 1e-15"
     if p < 0.0001:
         return "%.2e" % p
     return "%.4f" % p
@@ -298,8 +301,8 @@ def latest(store, metric, book, alpha, power, value=None, when=None):
                             "with fewer than five there is no past that is not itself one "
                             "of the few numbers involved", digits=0)
         return _state("impossible",
-                      "Comparing one record with his own past needs more than %s." %
-                      book.span(n_id),
+                      "Comparing one record with his own past needs %s records, and there "
+                      "are %s." % (book.span(need_id), book.span(n_id)),
                       "The comparison needs a past that is not itself one of the few "
                       "numbers in play.", [n_id, need_id],
                       caveats=[alpha_note(book, alpha, power)])
@@ -319,9 +322,12 @@ def latest(store, metric, book, alpha, power, value=None, when=None):
                          substituted="entered by him" if value is None else "the value he asked about",
                          digits=2, unit=info["unit"])
     diff_id = book.make(
-        diff, "Difference from the mean of the rest", "d = x - x̄_rest",
-        substituted="%s - %s" % (C.fmt(newest, 2), C.fmt(S.mean(rest), 2)),
-        digits=2, unit=info["unit"])
+        abs(diff), "Distance from the mean of the rest",
+        "d = |x - x̄_rest|, and the direction is read from the sign of x - x̄_rest",
+        substituted="|%s - %s|" % (C.fmt(newest, 2), C.fmt(S.mean(rest), 2)),
+        digits=2, unit=info["unit"],
+        note="Shown as a distance with its direction in words, because a minus sign in a "
+             "sentence is easy to misread as a loss.")
     t_id = book.make(
         t, "t for that difference", "t = d / (s_rest / sqrt(n_rest))",
         substituted="%s / (%s / sqrt(%s))" % (C.fmt(diff, 2), C.fmt(S.sd(rest), 2),
@@ -371,10 +377,11 @@ def latest(store, metric, book, alpha, power, value=None, when=None):
     if p_t is not None and p_t < alpha:
         state = "decided"
         headline = "%s is outside his own normal." % subject.capitalize()
-        detail = ("It is %s from the mean of the previous %s, which is %s on %s degrees of "
+        detail = ("It is %s %s the mean of the previous %s, which is %s on %s degrees of "
                   "freedom (p = %s). It ranks %s of %s, so the rank check agrees in direction "
                   "even though it cannot confirm on its own at this count." %
-                  (book.span(diff_id), book.span(rest_id), book.span(t_id),
+                  (book.span(diff_id), "above" if diff > 0 else "below",
+                   book.span(rest_id), book.span(t_id),
                    book.span(df_t_id), book.span(p_t_id),
                    book.span(rank_pos_id), book.span(total_id)))
         what = ("Another record at the same level would make this a new level rather than "
@@ -382,10 +389,11 @@ def latest(store, metric, book, alpha, power, value=None, when=None):
     else:
         state = "noise"
         headline = "%s sits inside his own normal." % subject.capitalize()
-        detail = ("It is %s from the mean of the previous %s, with p = %s against alpha %s. "
+        detail = ("It is %s %s the mean of the previous %s, with p = %s against alpha %s. "
                   "The spread of the other records is wide enough to produce a value like "
                   "this without anything having changed." %
-                  (book.span(diff_id), book.span(rest_id), book.span(p_t_id),
+                  (book.span(diff_id), "above" if diff > 0 else "below", book.span(rest_id),
+                   book.span(p_t_id),
                    book.span(conventions(book, alpha, power)[0])))
         what = ("The card below gives the size a difference would need to be for this many "
                 "records to catch it.")
@@ -632,7 +640,8 @@ def compare(store, metric, cut, book, alpha, power):
                       (book.span(n1_id), book.span(n2_id)), [n1_id, n2_id],
                       caveats=[alpha_note(book, alpha, power)])
     mw = P.mann_whitney_exact(before, after)
-    w = S.welch(before, after, alpha)
+    # after minus before, so the sign of the difference matches the label on the card
+    w = S.welch(after, before, alpha)
     hl = S.hodges_lehmann(after, before)
     d = S.cohen_d(after, before)
     mean_b_id = book.make(S.mean(before), "Mean before the cut", "x̄ = Σx/n",
@@ -659,7 +668,7 @@ def compare(store, metric, cut, book, alpha, power):
         substituted="n1 = %s, n2 = %s" % (book.text(n1_id), book.text(n2_id)), digits=2,
         note="Not n1+n2-2: the two sides are allowed to have different spreads.")
     p_id = book.make(
-        w["p"], "p (Welch)",
+        p_text(w["p"]), "p (Welch)",
         "t = d / sqrt(s1²/n1 + s2²/n2), p = 2 · (1 - CDF_t(|t|, df))",
         substituted="t = %s on %s degrees of freedom" % (C.fmt(w["t"], 3),
                                                          book.text(df_id)),

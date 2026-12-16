@@ -484,6 +484,15 @@ def _():
             assert book.get(calc_id) is not None
 
 
+@check("the difference on a comparison card carries the sign of its label")
+def _():
+    store = sample_store()
+    book = C.Book(mode="text")
+    judgment = J.compare(store, "reach", "2026-12-07", book, 0.05, 0.8)
+    detail = judgment["detail"]
+    assert "-" not in detail.split("The difference is")[1][:40], detail
+
+
 # --------------------------------------------------------------------- report
 
 
