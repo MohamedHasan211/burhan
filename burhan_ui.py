@@ -483,7 +483,22 @@ def main(argv=None):
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--data")
     args = parser.parse_args(argv)
-    serve(args.port, args.data, open_browser=not args.no_browser)
+    try:
+        serve(args.port, args.data, open_browser=not args.no_browser)
+    except Exception:
+        # pythonw has no console, so a crash here would otherwise leave nothing behind.
+        # Write the traceback where the launcher's log can point at it, then fail loudly.
+        import traceback
+        import tempfile
+        path = os.environ.get("BURHAN_START_LOG") or os.path.join(
+            tempfile.gettempdir(), "burhan-startup-error.txt")
+        try:
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write("\n--- the window failed to start ---\n")
+                fh.write(traceback.format_exc())
+        except OSError:
+            pass
+        raise
     return 0
 
 

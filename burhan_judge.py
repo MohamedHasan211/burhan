@@ -559,140 +559,122 @@ def limit(store, metric, book, alpha, power, relative=0.10, platform=None):
 
 
 def ratio(store, key, book, alpha, power):
-    spec = R.RATIOS[key]
-    rows = [r for r in store.rows() if R.value_for(key, r.get("values", {}))]
-    if not rows:
-        return _state("impossible", "No record carries both parts of %s." % spec["label"],
-                      "The ratio needs %s and %s in the same record." %
-                      (" + ".join(spec["num"]), spec["den"]), [])
-    k_total = 0.0
-    n_total = 0.0
-    per_record = []
-    for row in rows:
-        value, k, n = R.value_for(key, row["values"])
-        k_total += k
-        n_total += n
-        per_record.append(value)
-    rate = k_total / n_total if n_total else None
-    z = P.norm_ppf(1 - alpha / 2)
-    proportion = spec["kind"] == "proportion"
-    pct = 100.0 if proportion else 1.0
-    unit = "%" if proportion else spec["unit"]
-    rows_id = count_calc(book, len(rows), "Records carrying both parts")
-    k_id = book.make(k_total, "Numerator, summed", "Σ %s" % " + ".join(spec["num"]),
-                     substituted="summed over %s records" % book.text(rows_id), digits=1)
-    n_id = book.make(n_total, "Denominator, summed", "Σ %s" % spec["den"],
-                     substituted="summed over %s records" % book.text(rows_id), digits=1)
-    rate_id = book.make(
-        rate * pct, "%s, pooled" % spec["label"],
-        "rate = Σ numerator / Σ denominator",
-        substituted="%s / %s" % (book.text(k_id), book.text(n_id)),
-        digits=2, unit=unit,
-        note="Pooled, not averaged across records: a record with more reach carries more "
-             "weight, because it contains more chances to be counted.")
-    calcs = [rows_id, k_id, n_id, rate_id]
+    """A rate of two of his own counts, described rather than inferred.
 
-    if proportion:
-        low, high, _ = P.wilson_interval(k_total, n_total, z)
-        cp_low, cp_high = P.clopper_pearson(int(round(k_total)), int(round(n_total)), alpha)
-        lo_id = book.make(low * pct, "Lower end of the interval",
-                          "Wilson: (p̂ + z²/2n ± z·sqrt(p̂(1-p̂)/n + z²/4n²)) / (1 + z²/n)",
-                          substituted="z = %s, n = %s" % (C.fmt(z, 3), book.text(n_id)),
-                          digits=2, fixed=True, unit=unit)
-        hi_id = book.make(high * pct, "Upper end of the interval", "Wilson score interval",
-                          substituted="z = %s, n = %s" % (C.fmt(z, 3), book.text(n_id)),
-                          digits=2, fixed=True, unit=unit)
-        cp_lo_id = book.make(cp_low * pct, "Lower end, exact",
-                             "Clopper-Pearson: the beta quantile at alpha/2",
-                             substituted="k = %s, n = %s" % (book.text(k_id),
-                                                             book.text(n_id)),
-                             digits=2, fixed=True, unit=unit,
-                             note="Exact rather than approximate: it can be wider than Wilson "
-                                  "when there are few records, and it cannot exclude the truth "
-                                  "by construction.")
-        cp_hi_id = book.make(cp_high * pct, "Upper end, exact",
-                             "Clopper-Pearson: the beta quantile at 1-alpha/2",
-                             substituted="k = %s, n = %s" % (book.text(k_id),
-                                                             book.text(n_id)),
-                             digits=2, fixed=True, unit=unit)
-        width_id = book.make((high - low) * pct, "Width of that interval",
-                             "width = upper - lower",
-                             substituted="%s - %s" % (C.fmt(high * pct, 2),
-                                                      C.fmt(low * pct, 2)),
-                             digits=2, unit=unit)
-        four_id = book.make(4, "The square-root rule",
-                            "width shrinks with 1/sqrt(n), so halving it needs four times "
-                            "the denominator", digits=0)
-        double_id = book.make(n_total * 4, "Denominator needed to halve that width",
-                              "4 · n", substituted="%s · %s" % (book.text(four_id),
-                                                                book.text(n_id)),
-                              digits=0,
-                              note="Arithmetic of the square root, not an opinion about how "
-                                   "much data he should have.")
-        calcs += [lo_id, hi_id, cp_lo_id, cp_hi_id, width_id, four_id, double_id]
-        detail = ("Pooled over %s records the rate is %s, and the interval for it runs from "
-                  "%s to %s. The exact interval runs from %s to %s. To halve that width the "
-                  "denominator would have to reach %s." %
-                  (book.span(rows_id), book.span(rate_id), book.span(lo_id),
-                   book.span(hi_id), book.span(cp_lo_id), book.span(cp_hi_id),
-                   book.span(double_id)))
-        caveat = ("The rate is only as good as the two counts behind it: %s is what the "
-                  "record says, and nothing here audits it." % (" + ".join(spec["num"])))
-    else:
-        mean_id = book.make(S.mean(per_record) * pct, "Mean across records",
-                            "x̄ = Σr_i / k over the per-record ratios",
-                            substituted="over %s records" % book.text(rows_id),
-                            digits=2, unit=unit,
-                            note="Each record counted once, which is a different question "
-                                 "from the pooled figure: this is the typical record, the "
-                                 "pooled one is the whole period.")
-        median_id = book.make(S.median(per_record) * pct, "Median across records",
-                              "median of the per-record ratios", digits=2, unit=unit)
-        sd_id = book.make(S.sd(per_record) * pct if len(per_record) > 1 else None,
-                          "Standard deviation across records",
-                          "s = sqrt( Σ(r_i - r̄)² / (k-1) )", digits=2, unit=unit)
-        interval = S.mean_ci(per_record, alpha)
-        if interval:
-            lo_id = book.make(interval["low"] * pct, "Lower end of the interval",
-                              "x̄ ± t(1-α/2, k-1) · s / sqrt(k)",
-                              substituted="%s ± %s" % (C.fmt(interval["mean"] * pct, 2),
-                                                       C.fmt(interval["half"] * pct, 2)),
-                              digits=2, unit=unit,
-                              note="An interval for the typical record, from the spread "
-                                   "between records rather than from a count.")
-            hi_id = book.make(interval["high"] * pct, "Upper end of the interval",
-                              "x̄ ± t(1-α/2, k-1) · s / sqrt(k)",
-                              substituted="%s ± %s" % (C.fmt(interval["mean"] * pct, 2),
-                                                       C.fmt(interval["half"] * pct, 2)),
-                              digits=2, unit=unit)
-            width_id = book.make((interval["high"] - interval["low"]) * pct,
-                                 "Width of that interval", "width = upper - lower",
-                                 digits=2, unit=unit)
-            four_id = book.make(4, "The square-root rule",
-                                "width shrinks with 1/sqrt(n), so halving it needs four "
-                                "times the records", digits=0)
-            double_id = book.make(len(per_record) * 4, "Records needed to halve that width",
-                                  "4 · k", substituted="%s · %s" % (book.text(four_id),
-                                                                    book.text(rows_id)),
-                                  digits=0)
-            calcs += [mean_id, median_id, sd_id, lo_id, hi_id, width_id, four_id,
-                      double_id]
-            detail = ("This ratio is not a count out of a count, so its interval comes from "
-                      "the spread between records rather than from a proportion. Across %s "
-                      "records the mean is %s and the median %s; the interval for a typical "
-                      "record runs from %s to %s, while the pooled figure is %s. The two "
-                      "differ when the records differ in size." %
-                      (book.span(rows_id), book.span(mean_id), book.span(median_id),
-                       book.span(lo_id), book.span(hi_id), book.span(rate_id)))
-        else:
-            detail = ("Across %s records the pooled figure is %s and the mean %s." %
-                      (book.span(rows_id), book.span(rate_id), book.span(mean_id)))
-        caveat = ("A ratio of two of his own numbers is only as good as those two numbers; "
-                  "nothing here audits them.")
+    The top and the bottom count different things: actions and accounts, bookings and
+    sessions. One person can like, comment, share and save the same post, so the top is
+    not a number of successes out of a number of trials, and a rate above 100% is not an
+    error. So nothing here prints a binomial interval, a standard error or a t interval:
+    each would claim a sampling model the data does not have. What it prints is the
+    pooled figure, the two counts behind it, the spread of the per-record rates, and how
+    many records could not be used and why. Records from two platforms are never pooled
+    into one rate: the two bases are kept apart.
+    """
+    spec = R.RATIOS[key]
+    all_rows = store.rows()
+    rows = [r for r in all_rows if R.value_for(key, r.get("values", {}))]
+    if not rows:
+        total_id = count_calc(book, len(all_rows), "Records in all")
+        return _state(
+            "impossible", "No record carries both parts of %s." % spec["label"],
+            "The rate needs %s and %s in the same record, and none of the %s records has "
+            "both, so nothing is computed and nothing is filled in with zero." %
+            (" + ".join(spec["num"]), spec["den"], book.span(total_id)), [total_id])
+
+    pct = 100.0 if spec["unit"] == "%" else 1.0
+    unit = spec["unit"]
+    per_record = [R.value_for(key, row["values"])[0] * pct for row in rows]
+    excluded = len(all_rows) - len(rows)
+    plats = []
+    for row in rows:
+        name = row.get("platform") or ""
+        if name not in plats:
+            plats.append(name)
+
+    rows_id = count_calc(book, len(rows), "Records carrying both parts")
+    calcs = [rows_id]
+    caveats = [spec["note"]] if spec.get("note") else []
+    if excluded:
+        skipped_id = book.make(
+            excluded, "Records left out", "records with no %s in them" % spec["den"],
+            substituted="%s total - %s used" % (C.fmt(len(all_rows), 0),
+                                                book.text(rows_id)), digits=0,
+            note="A record without both parts is left out of the rate. It is never "
+                 "counted as a zero.")
+        calcs.append(skipped_id)
+        caveats.append("Left out: %s records that do not carry both parts. A missing "
+                       "number is not a zero." % book.span(skipped_id))
+
+    def pooled(rows_for):
+        k = 0.0
+        n = 0.0
+        for row in rows_for:
+            value, k_row, n_row = R.value_for(key, row["values"])
+            k += k_row
+            n += n_row
+        return k, n, (k / n * pct if n else None)
+
+    if len(plats) > 1:
+        # Two platforms are two bases. One pooled number would be a rate of neither.
+        pieces = []
+        for name in plats:
+            rows_here = [r for r in rows if (r.get("platform") or "") == name]
+            k, n, rate = pooled(rows_here)
+            count_id = count_calc(book, len(rows_here), "Records for %s" % (name or "no platform"))
+            k_id = book.make(k, "Top, summed for %s" % (name or "no platform"),
+                             "Σ %s" % " + ".join(spec["num"]), digits=1)
+            n_id = book.make(n, "Bottom, summed for %s" % (name or "no platform"),
+                             "Σ %s" % spec["den"], digits=1)
+            rate_id = book.make(rate, "%s, pooled on %s" % (spec["label"],
+                                                            name or "no platform"),
+                                "rate = Σ top / Σ bottom",
+                                substituted="%s / %s" % (book.text(k_id), book.text(n_id)),
+                                digits=2, unit=unit)
+            calcs += [count_id, k_id, n_id, rate_id]
+            pieces.append("%s: %s over %s records" % (name or "no platform",
+                                                      book.span(rate_id),
+                                                      book.span(count_id)))
+        detail = ("These records come from more than one platform, so there is no single "
+                  "rate: " + "; ".join(pieces) + ". Each figure uses only its own "
+                  "platform's counts.")
+        caveats.append("A rate on one platform is not comparable with the same rate on "
+                       "another unless the two count the same way.")
+        return _state("measured", "%s, kept apart by platform." % spec["label"], detail,
+                      calcs, caveats=caveats)
+
+    k, n, rate = pooled(rows)
+    k_id = book.make(k, "Top, summed", "Σ %s" % " + ".join(spec["num"]),
+                     substituted="summed over %s records" % book.text(rows_id), digits=1)
+    n_id = book.make(n, "Bottom, summed", "Σ %s" % spec["den"],
+                     substituted="summed over %s records" % book.text(rows_id), digits=1)
+    rate_id = book.make(rate, "%s, pooled" % spec["label"], "rate = Σ top / Σ bottom",
+                        substituted="%s / %s" % (book.text(k_id), book.text(n_id)),
+                        digits=2, unit=unit,
+                        note="Pooled, not averaged across records: a record with a larger "
+                             "bottom carries more weight, because it contains more chances "
+                             "to be counted.")
+    low_id = book.make(min(per_record), "Lowest record", "min of the per-record rates",
+                       digits=2, fixed=True, unit=unit)
+    med_id = book.make(S.median(per_record), "Median record",
+                       "median of the per-record rates", digits=2, fixed=True, unit=unit)
+    high_id = book.make(max(per_record), "Highest record", "max of the per-record rates",
+                        digits=2, fixed=True, unit=unit)
+    calcs += [k_id, n_id, rate_id, low_id, med_id, high_id]
+    detail = ("Over %s records the pooled figure is %s, from %s over %s. Record by "
+              "record the rate runs from %s to %s, with %s at the middle. That spread is "
+              "the variation between his own records, not an interval for a true value: "
+              "no sampling model is claimed here, because the top counts actions and the "
+              "bottom counts %s." %
+              (book.span(rows_id), book.span(rate_id), book.span(k_id), book.span(n_id),
+               book.span(low_id), book.span(high_id), book.span(med_id), spec["den"]))
+    if pct == 100.0:
+        caveats.append("The figure is per hundred %s, not a probability: the same person "
+                       "can be counted more than once in the top, so it can go above one "
+                       "hundred per cent." % spec["den"])
     return _state("measured", "%s: %s over %s records." % (spec["label"],
                                                            book.span(rate_id),
                                                            book.span(rows_id)),
-                  detail, calcs, caveats=[caveat])
+                  detail, calcs, caveats=caveats)
 
 
 # ---------------------------------------------------------------- compare
