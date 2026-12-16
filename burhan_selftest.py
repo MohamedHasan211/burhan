@@ -5,11 +5,14 @@ count, or an identity that must hold whatever the implementation does. The count
 printed at the end is the honest measure of how much of the tool has been
 exercised on this machine, right now, in this install.
 """
+import io
+import json
 import math
 import os
 import re
 import shutil
 import tempfile
+import urllib.error
 
 import burhan_calc as C
 import burhan_judge as J
@@ -346,6 +349,22 @@ def _():
     near(T.doubling_periods(T.cagr(100, 200, 10)), 10.0, 1e-9)
 
 
+@check("a series that falls on one line exactly says its interval has no width")
+def _():
+    """reach in the sample store is exactly 1800 + 90 a day, so its spread is zero.
+
+    A zero-width interval printed as "from X to X" would look like an interval and read
+    as certainty. The card has to say why it has no width.
+    """
+    store = sample_store()
+    book = C.Book(mode="html")
+    forecast_card = J.forecast(store, "reach", book, 0.05, 0.8)
+    assert "collapses" in forecast_card["detail"], forecast_card["detail"]
+    assert "not a promise" in forecast_card["detail"], forecast_card["detail"]
+    trend_card = J.trend(store, "reach", book, 0.05, 0.8)
+    assert "fall on one line exactly" in trend_card["detail"], trend_card["detail"]
+
+
 @check("the forecast interval contains its own centre")
 def _():
     fit = T.ols(list(range(10)), [5, 7, 6, 8, 9, 11, 10, 12, 13, 15])
@@ -463,6 +482,24 @@ def _():
     shutil.rmtree(folder, ignore_errors=True)
 
 
+def scattered_store(path=None):
+    """sample_store's shape, with the record-to-record scatter real numbers have.
+
+    sample_store's reach is exactly 1800 + 90 a day: its spread is zero, which is what
+    the zero-width check needs and what a check on how an interval's two ends are
+    printed cannot use, because that interval has no two ends.
+    """
+    store = ST.Store(path or os.path.join(tempfile.mkdtemp(), "burhan.json")).load()
+    wobble = [0, 140, -90, 210, 60, -150, 120, 30, 180, -60, 90, 250]
+    for i in range(12):
+        base = 1800 + i * 90 + wobble[i]
+        store.add_row("2026-12-%02d" % (i + 1), "tiktok",
+                      {"reach": base, "likes": int(base * 0.02), "comments": 5,
+                       "shares": 3, "saves": 8, "followers": 1800 + i * 20},
+                      source="selftest sample with scatter")
+    return store
+
+
 def _decimals(text):
     """How many digits after the decimal point a rendered number carries."""
     clean = text.replace(",", "").strip()
@@ -470,7 +507,7 @@ def _decimals(text):
 
 
 def _rendered_report():
-    store = sample_store()
+    store = scattered_store()
     book = C.Book(mode="html")
     ids = Rep.record_calcs(store, book, store.rows("reach"), ["reach", "likes"])
     judged = J.judge_metric(store, "reach", book, 0.05, 0.8)
@@ -674,6 +711,54 @@ def _():
     result = U.apply("1.0.0", folder)
     assert not result["ok"] and "hash" in result["error"], result
     shutil.rmtree(folder, ignore_errors=True)
+
+
+# --------------------------------------------------------------------- window
+
+
+@check("the window's page sits next to the code and needs nothing from outside")
+def _():
+    page = os.path.join(os.path.dirname(os.path.abspath(__file__)), "burhan_ui.html")
+    assert os.path.isfile(page), "burhan_ui.html is missing"
+    text = io.open(page, encoding="utf-8").read()
+    assert "http://" not in text.replace("http://127.0.0.1", "")
+    assert "https://" not in text
+    assert "<script" in text
+
+
+@check("the window's server answers with the records it was given")
+def _():
+    import threading
+    import urllib.request
+    import burhan_ui
+    folder = tempfile.mkdtemp()
+    # This check also runs inside the staging folder of an update, while the window
+    # that started the update is still listening on BURHAN_UI_PORT. A self-test that
+    # took that port would fail for a reason that has nothing to do with the code.
+    held_port = os.environ.pop("BURHAN_UI_PORT", None)
+    try:
+        httpd, url = burhan_ui.make_server(0, os.path.join(folder, "burhan.json"))
+    finally:
+        if held_port is not None:
+            os.environ["BURHAN_UI_PORT"] = held_port
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = "http://127.0.0.1:%d" % httpd.server_address[1]
+        token = url.split("k=")[1]
+        with urllib.request.urlopen(base + "/api/state?k=" + token, timeout=10) as response:
+            state = json.loads(response.read().decode("utf-8"))
+        assert state["version"], state
+        assert "metrics" in state and "records" in state
+        try:
+            urllib.request.urlopen(base + "/api/state", timeout=10)
+            raise AssertionError("the server answered without the token")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 403, exc.code
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 # ---------------------------------------------------------------------- shape
