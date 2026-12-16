@@ -153,10 +153,10 @@ def describe(store, now=None):
     # History is history: it never sits inside the sentence that says what is true now.
     if last_respawn:
         backoff = last_respawn.get("backoff") or 0
-        worker["history"] = "Earlier: %s %s. It was started again %s after that." % (
+        worker["history"] = "Earlier: %s %s. It was started again %s." % (
             exit_text(last_respawn.get("exit_code")),
             _ago(last_respawn.get("ts"), now),
-            "straight away" if not backoff else "after %d seconds" % int(backoff))
+            "straight away" if not backoff else "%d seconds later" % int(backoff))
 
     # ---------------------------------------------------------------- the folder
     folder_block = {"path": folder, "known": True, "sentence": "", "items": []}
