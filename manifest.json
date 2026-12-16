@@ -13,12 +13,14 @@
   "burhan_stats.py": "877eba8ad5ae07519538f908d2606345af3b24757df5695d5e8c9eb49cc8c606",
   "burhan_store.py": "5dd4d28a6d3e844e43a9552853c55c6324c125dc7812dd42b45ee1ac116d068a",
   "burhan_trend.py": "977563246812846c4da39d298806b0e06d0bac7567cf730125503deb4632e686",
-  "burhan_ui.html": "11edd6d9ea3113aeacab8d739755a6434433fe7aacfd27a43c26249255c0f502",
-  "burhan_ui.py": "e0f663cea75034d5a6c54fea21605ab020a090e6d3891bea06ba256f78886b8e",
-  "burhan_update.py": "49072e434c07879f4a54399f9d7619d66d60872cc389838819ae0608d5c52a62",
+  "burhan_ui.html": "3534f499a4eeb73a03ca844ba16d9c8b084b6221a4b68e7985e03164ae5192b8",
+  "burhan_ui.py": "464a5b6244abfe77f41b920c1758dd36f7b4c8c886d8b1319e282dc50398f39d",
+  "burhan_update.py": "aad261813b5f5b244f309df235df0b60889b4c7978cb4ee9a33b4e78dd2e5027",
   "install.ps1": "346e57828d47bbab6b9cce0703ee019afec57ccf1488a0653ba9d3930a0a83f2",
-  "install.py": "9c75d2bd4ff26a2db9a8bb268d9d155fb3968f8d0c8e7b6942c8b9bda867e37b",
-  "run.bat": "e7f7167494198a45cce0a4e1ba50156a41d5322759596a6da63fec8607357090"
+  "install.py": "79ea3517b839ef1f25891fb502b40439b1635fe955c33912a28d7a7e6f5c741b",
+  "run.bat": "e7f7167494198a45cce0a4e1ba50156a41d5322759596a6da63fec8607357090",
+  "burhan_status.py": "3eb4cf6f8afdec5300eeb6d1c7eeccd854f50d58239d56be10044c1784a5aeaa",
+  "burhan_worker.py": "959e8a633b6ef306a19c0ee6006f4cba6283470ddaa9ed15fac9b059c5327331"
  },
  "notes": "the window: numbers in, judgments out, every number clickable",
  "version": "1.1.1"

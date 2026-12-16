@@ -92,6 +92,8 @@ footer span{direction:ltr}
  padding:18px 20px;display:none}
 .side.open{display:block}
 .side h3{margin:0 0 10px;font-size:16px}
+.wblock{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.wblock:first-child{border-top:none;padding-top:0}
 </style>
 </head>
 <body>
@@ -131,6 +133,18 @@ footer span{direction:ltr}
         <button class="ghost" id="btn-import">Read a CSV</button>
         <span class="muted">one row per day, with a date column</span>
       </div>
+    </section>
+    <section class="panel" style="margin-top:16px" id="worker-panel">
+      <h2>Background worker <span class="muted" id="worker-state"></span></h2>
+      <p id="worker-sentence">The worker reads the folder you choose even when this window is
+        closed. It does the same reading this window does: one CSV file at a time.</p>
+      <div class="row" style="margin:10px 0 4px">
+        <input id="w-folder" dir="auto" style="flex:1"
+               placeholder="the folder where the platform puts its CSV files">
+        <button class="act" id="w-start">Start the worker</button>
+        <button class="ghost" id="w-stop">Stop it</button>
+      </div>
+      <div id="worker-body"></div>
     </section>
   </div>
 
@@ -429,6 +443,70 @@ el("i-go").onclick = async () => {
     status(r.skipped ? "That file was already read" : ("Read " + r.added + " record(s)"));
   } catch (err) { status(err.message, true); }
 };
+
+// ---------------------------------------------------------------- the worker screen
+function workerTable(items, columns) {
+  if (!items || !items.length) return "";
+  return `<table><thead><tr>${columns.map(c => `<th>${esc(c[0])}</th>`).join("")}</tr></thead>
+    <tbody>${items.map(item => `<tr>${columns.map(c => `<td>${esc(item[c[1]] || "")}</td>`)
+      .join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+function workerBlock(title, sentence, items, columns) {
+  return `<div class="wblock"><h3>${esc(title)}</h3>
+    <p>${esc(sentence)}</p>${workerTable(items, columns)}</div>`;
+}
+
+function renderWorker(d) {
+  el("worker-state").textContent = d.worker.state === "running" ? "running"
+    : d.worker.state === "stopped" ? "stopped" : "unknown";
+  el("worker-sentence").textContent = d.worker.sentence;
+  if (el("w-folder") !== document.activeElement) el("w-folder").value = d.folder.path || "";
+  el("worker-body").innerHTML =
+    workerBlock("What is waiting", d.waiting.sentence, d.waiting.items,
+                [["File", "name"], ["Size", "size"], ["Changed", "when"]]) +
+    workerBlock("What is running now", d.running.sentence, d.running.items,
+                [["File", "name"], ["Since", "when"]]) +
+    workerBlock("The last attempt", d.last.sentence, d.last.items,
+                [["File", "name"], ["Outcome", "outcome"], ["Why", "reason"],
+                 ["When", "when"]]) +
+    `<p class="muted" style="margin-top:10px">${esc(d.counts.sentence)}</p>`;
+}
+
+async function loadWorker() {
+  // After Quit the page is replaced by "Burhan is closed", so the panel is gone.
+  if (!el("worker-state")) return;
+  try {
+    renderWorker(await api("/api/worker"));
+  } catch (e) {
+    el("worker-state").textContent = "unknown";
+    el("worker-sentence").textContent =
+      "The worker's state could not be read: " + e.message;
+  }
+}
+
+el("w-start").onclick = async () => {
+  el("worker-sentence").textContent = "Starting the worker…";
+  try {
+    await api("/api/worker/start", { folder: el("w-folder").value });
+    await loadWorker();
+  } catch (e) {
+    el("worker-sentence").textContent = "The worker did not start: " + e.message;
+  }
+};
+
+el("w-stop").onclick = async () => {
+  el("worker-sentence").textContent = "Asking the worker to stop…";
+  try {
+    await api("/api/worker/stop", {});
+    await loadWorker();
+  } catch (e) {
+    el("worker-sentence").textContent = "The worker was not asked to stop: " + e.message;
+  }
+};
+
+loadWorker();
+setInterval(loadWorker, 3000);
 
 el("btn-quit").onclick = async () => {
   await api("/api/quit", {});

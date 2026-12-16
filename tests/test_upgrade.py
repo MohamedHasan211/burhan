@@ -17,7 +17,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.dirname(HERE)
-WINDOW_FILES = ("burhan_ui.py", "burhan_ui.html", "Burhan.cmd")
+WINDOW_FILES = ("burhan_ui.py", "burhan_ui.html", "burhan_worker.py",
+        "burhan_status.py", "Burhan.cmd")
 
 
 def run(tree, args, home, base=None):

@@ -27,7 +27,8 @@ TOOL = os.path.dirname(HERE)
 SHIP = ("burhan.py", "burhan_calc.py", "burhan_prob.py", "burhan_stats.py",
         "burhan_trend.py", "burhan_ratio.py", "burhan_store.py", "burhan_judge.py",
         "burhan_report.py", "burhan_update.py", "burhan_doctor.py", "burhan_selftest.py",
-        "burhan_ui.py", "burhan_ui.html", "run.bat", "Burhan.cmd", "install.ps1",
+        "burhan_ui.py", "burhan_ui.html", "burhan_worker.py",
+        "burhan_status.py", "run.bat", "Burhan.cmd", "install.ps1",
         "install.py", "README.md")
 
 
