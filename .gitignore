@@ -12,3 +12,4 @@ screenshots/
 shots/
 tests/shots/
 *.log
+log.txt

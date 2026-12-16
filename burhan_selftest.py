@@ -349,6 +349,22 @@ def _():
     near(T.doubling_periods(T.cagr(100, 200, 10)), 10.0, 1e-9)
 
 
+@check("a series that falls on one line exactly says its interval has no width")
+def _():
+    """reach in the sample store is exactly 1800 + 90 a day, so its spread is zero.
+
+    A zero-width interval printed as "from X to X" would look like an interval and read
+    as certainty. The card has to say why it has no width.
+    """
+    store = sample_store()
+    book = C.Book(mode="html")
+    forecast_card = J.forecast(store, "reach", book, 0.05, 0.8)
+    assert "collapses" in forecast_card["detail"], forecast_card["detail"]
+    assert "not a promise" in forecast_card["detail"], forecast_card["detail"]
+    trend_card = J.trend(store, "reach", book, 0.05, 0.8)
+    assert "fall on one line exactly" in trend_card["detail"], trend_card["detail"]
+
+
 @check("the forecast interval contains its own centre")
 def _():
     fit = T.ols(list(range(10)), [5, 7, 6, 8, 9, 11, 10, 12, 13, 15])
@@ -466,6 +482,24 @@ def _():
     shutil.rmtree(folder, ignore_errors=True)
 
 
+def scattered_store(path=None):
+    """sample_store's shape, with the record-to-record scatter real numbers have.
+
+    sample_store's reach is exactly 1800 + 90 a day: its spread is zero, which is what
+    the zero-width check needs and what a check on how an interval's two ends are
+    printed cannot use, because that interval has no two ends.
+    """
+    store = ST.Store(path or os.path.join(tempfile.mkdtemp(), "burhan.json")).load()
+    wobble = [0, 140, -90, 210, 60, -150, 120, 30, 180, -60, 90, 250]
+    for i in range(12):
+        base = 1800 + i * 90 + wobble[i]
+        store.add_row("2026-12-%02d" % (i + 1), "tiktok",
+                      {"reach": base, "likes": int(base * 0.02), "comments": 5,
+                       "shares": 3, "saves": 8, "followers": 1800 + i * 20},
+                      source="selftest sample with scatter")
+    return store
+
+
 def _decimals(text):
     """How many digits after the decimal point a rendered number carries."""
     clean = text.replace(",", "").strip()
@@ -473,7 +507,7 @@ def _decimals(text):
 
 
 def _rendered_report():
-    store = sample_store()
+    store = scattered_store()
     book = C.Book(mode="html")
     ids = Rep.record_calcs(store, book, store.rows("reach"), ["reach", "likes"])
     judged = J.judge_metric(store, "reach", book, 0.05, 0.8)
