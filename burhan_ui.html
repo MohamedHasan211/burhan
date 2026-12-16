@@ -403,6 +403,9 @@ el("btn-quit").onclick = async () => {
 loadState().then(() => {
   const first = STATE.metrics.find(m => m.count > 0);
   if (first) { METRIC = first.key; renderChips(); loadJudge(); }
+  else el("cards").innerHTML = `<div class="empty">Type one day's numbers on the left and
+    press Add record. The judgments appear here, and every number in them opens its own
+    arithmetic.</div>`;
 });
 </script>
 </body>
