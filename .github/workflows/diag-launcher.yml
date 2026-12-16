@@ -1,0 +1,100 @@
+name: diag launcher
+
+# تشخيص فقط: ليه Burhan.cmd مش بيفتح النافذة على ويندوز.
+# مابيغيّرش أي ملف من الأداة، ومابينشرش حاجة، وصلاحية الجوب قراية بس.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: install into a folder with a space in its name
+        shell: pwsh
+        run: |
+          $t = Join-Path $env:USERPROFILE "Burhan Diag Folder"
+          python install.py --target "$t" --no-path
+          if ($LASTEXITCODE -ne 0) { throw "install failed" }
+          "DIAG_TARGET=$t" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "installed into $t"
+
+      - name: the bytes of the installed launcher
+        shell: pwsh
+        run: |
+          $p = Join-Path $env:DIAG_TARGET "Burhan.cmd"
+          if (-not (Test-Path $p)) { throw "no Burhan.cmd at $p" }
+          $b = [IO.File]::ReadAllBytes($p)
+          Write-Host ("length: " + $b.Length)
+          Write-Host ("first 16 bytes: " + (($b[0..15] | ForEach-Object { $_.ToString('x2') }) -join ' '))
+          $crlf = 0
+          $lf = 0
+          for ($i = 0; $i -lt $b.Length; $i++) {
+            if ($b[$i] -eq 10) {
+              if ($i -gt 0 -and $b[$i-1] -eq 13) { $crlf++ } else { $lf++ }
+            }
+          }
+          Write-Host "CRLF=$crlf bareLF=$lf"
+          Write-Host "--- first 500 characters ---"
+          Write-Host ([Text.Encoding]::UTF8.GetString($b[0..([Math]::Min(499, $b.Length - 1))]))
+          Write-Host "--- repo copy for comparison ---"
+          $r = [IO.File]::ReadAllBytes((Join-Path $env:GITHUB_WORKSPACE "Burhan.cmd"))
+          Write-Host ("repo length: " + $r.Length + " first 16: " + (($r[0..15] | ForEach-Object { $_.ToString('x2') }) -join ' '))
+
+      - name: run it with Start-Process, the way the test does
+        shell: pwsh
+        run: |
+          $t = $env:DIAG_TARGET
+          $start = Join-Path $env:TEMP "burhan-start.log"
+          $log = Join-Path $env:RUNNER_TEMP "diag-ui.log"
+          if (Test-Path $start) { Remove-Item $start -Force }
+          if (Test-Path $log) { Remove-Item $log -Force }
+          $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_UI_PORT = "8811"
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "diag-data"
+          Write-Host "TEMP=$env:TEMP"
+          Start-Process -FilePath (Join-Path $t "Burhan.cmd") -WorkingDirectory $t
+          Start-Sleep -Seconds 10
+          Write-Host "--- launcher log ---"
+          if (Test-Path $start) { Get-Content $start } else { Write-Host "(none at $start)" }
+          Write-Host "--- window log ---"
+          if (Test-Path $log) { Get-Content $log } else { Write-Host "(none at $log)" }
+          Write-Host "--- processes ---"
+          Get-Process python,pythonw -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize | Out-String | Write-Host
+
+      - name: run it through cmd directly
+        shell: pwsh
+        run: |
+          $t = $env:DIAG_TARGET
+          $start = Join-Path $env:TEMP "burhan-start.log"
+          $log = Join-Path $env:RUNNER_TEMP "diag-ui2.log"
+          if (Test-Path $start) { Remove-Item $start -Force }
+          $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_UI_PORT = "8812"
+          $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "diag-data2"
+          Write-Host "--- direct cmd /c ---"
+          cmd.exe /c "cd /d `"$t`" && Burhan.cmd"
+          Write-Host "exit=$LASTEXITCODE"
+          Start-Sleep -Seconds 10
+          Write-Host "--- launcher log ---"
+          if (Test-Path $start) { Get-Content $start } else { Write-Host "(none at $start)" }
+          Write-Host "--- window log ---"
+          if (Test-Path $log) { Get-Content $log } else { Write-Host "(none at $log)" }
+          Write-Host "--- where python / pythonw ---"
+          cmd.exe /c "where python & where pythonw"
+          Write-Host "--- processes ---"
+          Get-Process python,pythonw -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize | Out-String | Write-Host
+
+      - name: cleanup
+        if: always()
+        shell: pwsh
+        run: Get-Process python,pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
