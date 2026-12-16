@@ -648,23 +648,29 @@ def _():
 
 @check("a manifest lists a hash for every file it names")
 def _():
+    # Bytes, not text: a text-mode write turns \n into \r\n on Windows, and then the
+    # hash of what is on disk is not the hash of what was written. The tool is built
+    # for Windows, so this check has to hold there.
     folder = tempfile.mkdtemp()
-    with open(os.path.join(folder, "burhan.py"), "w") as fh:
-        fh.write("x = 1\n")
+    path = os.path.join(folder, "burhan.py")
+    with open(path, "wb") as fh:
+        fh.write(b"x = 1\n")
     doc = U.make_manifest(folder, "9.9.9", "self-test")
     assert doc["version"] == "9.9.9"
     assert doc["files"]["burhan.py"] == U._sha256(b"x = 1\n")
+    assert U._sha256(open(path, "rb").read()) == U._sha256(b"x = 1\n")
     shutil.rmtree(folder, ignore_errors=True)
 
 
 @check("the updater refuses a file that does not match its hash")
 def _():
     folder = tempfile.mkdtemp()
-    with open(os.path.join(folder, "burhan.py"), "w") as fh:
-        fh.write("x = 1\n")
+    path = os.path.join(folder, "burhan.py")
+    with open(path, "wb") as fh:
+        fh.write(b"x = 1\n")
     U.make_manifest(folder, "9.9.9")
-    with open(os.path.join(folder, "burhan.py"), "w") as fh:
-        fh.write("x = 2\n")
+    with open(path, "wb") as fh:
+        fh.write(b"x = 2\n")
     result = U.apply("1.0.0", folder)
     assert not result["ok"] and "hash" in result["error"], result
     shutil.rmtree(folder, ignore_errors=True)
