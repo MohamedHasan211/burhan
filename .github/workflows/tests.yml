@@ -413,14 +413,9 @@ jobs:
           $env:BURHAN_UI_LOG = $log
           $env:BURHAN_START_LOG = Join-Path $env:TEMP "burhan-start.log"
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-worker-data"
-          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
-          & $cmd /c "`"$(Join-Path $target 'Burhan.cmd')`""
-          $url = $null
-          for ($i = 0; $i -lt 60; $i++) {
-            Start-Sleep -Milliseconds 500
-            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
-          }
-          if (-not $url) { throw "the window did not open: no url in the log" }
+          # waits for the previous window to exit, then launches with bounded retries and a
+          # printed reason for every refusal
+          $url = ./tests/start-window.ps1 -Launcher (Join-Path $target "Burhan.cmd") -Log $log -Port 8811
           $shots = Join-Path $env:RUNNER_TEMP "worker-shots"
           node tests/worker-panel.mjs start "$url" "$env:BURHAN_EXPORTS" "$shots"
           if ($LASTEXITCODE -ne 0) { throw "the panel did not start the worker" }
@@ -456,14 +451,7 @@ jobs:
           $env:BURHAN_UI_PORT = "8812"
           $env:BURHAN_UI_LOG = $log
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-worker-data"
-          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
-          & $cmd /c "`"$(Join-Path $target 'Burhan.cmd')`""
-          $url = $null
-          for ($i = 0; $i -lt 60; $i++) {
-            Start-Sleep -Milliseconds 500
-            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
-          }
-          if (-not $url) { throw "the window did not open the second time" }
+          $url = ./tests/start-window.ps1 -Launcher (Join-Path $target "Burhan.cmd") -Log $log -Port 8812
           node tests/worker-panel.mjs after "$url" (Join-Path $env:RUNNER_TEMP "worker-shots")
           if ($LASTEXITCODE -ne 0) { throw "the panel did not show the read or did not stop the worker" }
           $lines = Get-Content (Join-Path $env:BURHAN_HOME "worker.log")
@@ -480,14 +468,7 @@ jobs:
           $log = Join-Path $env:RUNNER_TEMP "burhan-worker-ui3.log"
           $env:BURHAN_UI_PORT = "8813"
           $env:BURHAN_UI_LOG = $log
-          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
-          & $cmd /c "`"$(Join-Path $target 'Burhan.cmd')`""
-          $url = $null
-          for ($i = 0; $i -lt 60; $i++) {
-            Start-Sleep -Milliseconds 500
-            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
-          }
-          if (-not $url) { throw "the window did not open the third time" }
+          $url = ./tests/start-window.ps1 -Launcher (Join-Path $target "Burhan.cmd") -Log $log -Port 8813
           node tests/worker-panel.mjs start "$url" "$env:BURHAN_EXPORTS" (Join-Path $env:RUNNER_TEMP "worker-shots")
           if ($LASTEXITCODE -ne 0) { throw "the worker did not start again" }
           $lock = Join-Path $env:BURHAN_HOME "worker.lock"
