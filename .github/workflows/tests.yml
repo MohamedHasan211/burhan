@@ -139,8 +139,10 @@ jobs:
         run: |
           $target = $env:BURHAN_TARGET
           $log = Join-Path $env:RUNNER_TEMP "burhan-ui.log"
+          $start = Join-Path $env:TEMP "burhan-start.log"
           $env:BURHAN_UI_PORT = "8799"
           $env:BURHAN_UI_LOG = $log
+          $env:BURHAN_START_LOG = $start
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-data"
           Start-Process -FilePath (Join-Path $target "Burhan.cmd") -WorkingDirectory $target
           $url = $null
@@ -148,6 +150,14 @@ jobs:
             Start-Sleep -Milliseconds 500
             if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
           }
+          # A launch that fails must say why: the launcher writes every step to its own
+          # log, and pythonw's crash is written there too, so print both before failing.
+          Write-Host "--- launcher log ---"
+          if (Test-Path $start) { Get-Content $start } else { Write-Host "(no launcher log at $start)" }
+          Write-Host "--- window log ---"
+          if (Test-Path $log) { Get-Content $log } else { Write-Host "(no window log at $log)" }
+          Write-Host "--- python processes ---"
+          Get-Process python,pythonw -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize | Out-String | Write-Host
           if (-not $url) { throw "the launcher never opened the window: no url in the log" }
           "the launcher opened: $url" | Write-Host
           $state = Invoke-RestMethod -Uri ($url -replace "/\?k=", "/api/state?k=")
