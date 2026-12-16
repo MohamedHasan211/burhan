@@ -34,7 +34,7 @@ import burhan_selftest
 import burhan_store as ST
 import burhan_update
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 
 STATE_MARK = {
     "measured": "·", "decided": "+", "noise": "~",

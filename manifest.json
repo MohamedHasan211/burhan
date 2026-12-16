@@ -2,7 +2,7 @@
  "files": {
   "Burhan.cmd": "2e53dfcf5ddeffd3167131e0281d87c83c128fb9df3844a29ab4a7523ed81f70",
   "README.md": "3933f7e67bab9b5671dcc56460b13f42eeff8a3e6511f3b5b0875899e61d8e67",
-  "burhan.py": "3445b1830c9a7f44b47ee47be986ec5935ee59c10e901a3dda9ec326db919d95",
+  "burhan.py": "76fbdd11a3dedff36a204cf857fd1b10a04a2db5f9d22afbf971988bc0af7b23",
   "burhan_calc.py": "64b21fa93b34341cc3174c52d7e62da9e87da3a5dcf8e18316171746c06a2736",
   "burhan_doctor.py": "0ef27ed04a0633c422e670680c57ec24057852961e94a60d217cfb939fc17a20",
   "burhan_judge.py": "e7830197a4d2e4e5c06ac4ba57e36759c2dc6f9b55cc5b625fc413d9fc35000b",
@@ -22,6 +22,6 @@
   "install.py": "79ea3517b839ef1f25891fb502b40439b1635fe955c33912a28d7a7e6f5c741b",
   "run.bat": "e7f7167494198a45cce0a4e1ba50156a41d5322759596a6da63fec8607357090"
  },
- "notes": "the window: numbers in, judgments out, every number clickable",
- "version": "1.1.1"
+ "notes": "the background worker reads the folder on its own and the window shows what it is doing; the launcher returns instead of waiting for the window",
+ "version": "1.1.2"
 }
