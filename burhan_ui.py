@@ -274,6 +274,19 @@ class App(object):
                                "lede": "These records come from more than one platform, "
                                        "and the two are different populations with "
                                        "different scales."})
+        # The rates are part of what the tool is for, and this report is the one he
+        # reaches from the window. A ratio is computed only when every part of it is in
+        # the same record, so a record with no revenue simply has no revenue ratio: it is
+        # never shown as zero and never asked for.
+        for key, spec in R.RATIOS.items():
+            if not store.rows(spec["den"]):
+                continue
+            judged = J.judge_ratio(store, key, book, settings["alpha"], settings["power"])
+            blocks.append({"title": spec["label"], "metric": key, "row_ids": {},
+                           "table": "", "judgments": judged["judgments"],
+                           "lede": "%s, from %s and %s in the same record." %
+                                   (Rep.esc(spec["formula"]),
+                                    Rep.esc(" + ".join(spec["num"])), Rep.esc(spec["den"]))})
         meta = {"version": burhan.VERSION,
                 "generated": time.strftime("%Y-%m-%d %H:%M"),
                 "data_path": store.path, "demo": False}

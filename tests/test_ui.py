@@ -191,6 +191,35 @@ class Window(unittest.TestCase):
         self.assertIn("Every calculation on this page", html)
         self.assertNotIn("carry no calculation", html)
 
+    def test_the_window_report_carries_the_rates_and_no_finance_it_was_not_given(self):
+        """His records here carry every count the rates need, and no money at all.
+
+        The report he reaches from the window has to carry the rates those records can
+        support, and it must not invent a revenue ratio or a cost ratio for records that
+        have neither: a rate is computed only when every part of it is present.
+        """
+        for i in range(6):
+            status, _ = self.post("/api/add", {
+                "date": "2026-12-%02d" % (i + 1), "platform": "tiktok",
+                "values": {"reach": 1800 + i * 90, "likes": 36 + i * 3, "comments": 5,
+                           "shares": 3, "saves": 9 + i, "followers": 1500 + i * 20,
+                           "sessions": 120 + i * 5, "bookings": 4 + i % 3}})
+            self.assertEqual(status, 200)
+        status, body = self.post("/api/report", {})
+        self.assertEqual(status, 200)
+        html = self.get("/report")[1]
+        text = re.sub(r"<[^>]+>", " ", html)
+        for label in ("Engagement rate", "Save rate", "Share rate", "Reach per follower",
+                      "Booking rate"):
+            self.assertIn(label, text, "the window's report is missing %s" % label)
+        # The two money rates are named only to say they cannot be computed: no record
+        # carries revenue or spend, so neither rate gets a number, and no input is asked
+        # for. That is the difference between naming a missing part and requiring it.
+        for label in ("Revenue per booking", "Cost per booking"):
+            self.assertIn("No record carries both parts of %s" % label, text)
+        self.assertNotIn("EGP", text)
+        self.assertNotIn("pooled", text.split("Revenue per booking")[1][:200])
+
     def test_the_update_endpoint_answers_without_touching_anything(self):
         folder = tempfile.mkdtemp(prefix="burhan-ui-update-")
         try:
