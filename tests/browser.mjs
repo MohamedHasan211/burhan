@@ -1,26 +1,157 @@
 /**
  * browser.mjs -- drive the Burhan window with real clicks and record what happened.
  *
- * This is the "every control exercised by hand" evidence: it opens the page in Chrome,
- * clicks each control, asserts what the page shows afterwards, and writes a screenshot
- * per step. It needs puppeteer-core and a Chrome binary; it is not part of the stdlib
- * test suite, and `npm i puppeteer-core` is the only setup.
+ * This is the "every control exercised by hand" evidence: it opens the page in a real
+ * browser, clicks each control, asserts what the page shows afterwards, and writes a
+ * screenshot per step. Nothing in the tool needs this file; it is development evidence.
  *
- *   node tests/browser.mjs <url> <screenshot-dir>
+ * Setup, on any of Windows, macOS or Linux:
+ *   1. Node 18 or newer  (node --version)
+ *   2. Chrome, Chromium or Edge installed  (found automatically, see below)
+ *   3. puppeteer-core, installed next to this repository's files:
+ *        npm install --no-save puppeteer-core
+ *      "next to" means a node_modules folder in the folder above tests/ -- the folder
+ *      you are in when you run the command below. --no-save keeps it out of any
+ *      package.json, and .gitignore keeps node_modules out of the repository.
+ *
+ * Run, with the window's server already open (python burhan_ui.py --no-browser, or
+ * python burhan.py ui, which prints its URL):
+ *
+ *   node tests/browser.mjs <url> [screenshot-dir]
+ *
+ *   <url>            the address the window printed, token included:
+ *                    http://127.0.0.1:8788/?k=<token>
+ *   [screenshot-dir] where the PNGs and log.txt go. Default: a fresh folder under the
+ *                    operating system's temporary directory, so nothing lands in the
+ *                    repository. Nothing is written inside the repository by default.
+ *
+ * The browser is found in this order, and the first one that exists is used:
+ *   $BURHAN_BROWSER, then $PUPPETEER_EXECUTABLE_PATH, then $CHROME_PATH, then the
+ *   usual install locations for this operating system, then PATH.
+ *
+ * Exit status: 0 all steps passed, 1 a step failed, 2 setup is missing (the message
+ * says which piece).
  */
-import puppeteer from "/tmp/pptr/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
-const URL_ = process.argv[2];
-const SHOTS = process.argv[3] || "/tmp/shots";
+// ---------------------------------------------------------------- setup checks
+let puppeteer;
+try {
+  // Ordinary package resolution: tests/ -> repository folder -> node_modules.
+  puppeteer = (await import("puppeteer-core")).default;
+} catch (err) {
+  console.error("puppeteer-core is not installed for this folder.");
+  console.error("Install it with:  npm install --no-save puppeteer-core");
+  console.error("(run that in the folder above tests/, the one holding burhan.py)");
+  console.error("Underlying error: " + err.message);
+  process.exit(2);
+}
+
+const BROWSER_ENV = ["BURHAN_BROWSER", "PUPPETEER_EXECUTABLE_PATH", "CHROME_PATH"];
+const BROWSER_NAMES = [
+  "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome",
+  "msedge", "microsoft-edge", "brave-browser",
+];
+
+function browserCandidates() {
+  const found = [];
+  const fromEnv = BROWSER_ENV.map((name) => process.env[name]).find(Boolean);
+  if (fromEnv) found.push(fromEnv);
+
+  if (process.platform === "win32") {
+    const roots = [process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"],
+                   process.env.LOCALAPPDATA].filter(Boolean);
+    for (const root of roots) {
+      found.push(path.join(root, "Google", "Chrome", "Application", "chrome.exe"));
+      found.push(path.join(root, "Microsoft", "Edge", "Application", "msedge.exe"));
+      found.push(path.join(root, "Chromium", "Application", "chrome.exe"));
+      found.push(path.join(root, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"));
+    }
+  } else if (process.platform === "darwin") {
+    found.push("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    found.push("/Applications/Chromium.app/Contents/MacOS/Chromium");
+    found.push("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge");
+    found.push("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser");
+  } else {
+    for (const dir of ["/usr/bin", "/usr/local/bin", "/snap/bin", "/opt/google/chrome",
+                       "/opt/chromium", "/usr/lib/chromium"]) {
+      for (const name of ["google-chrome", "google-chrome-stable", "chromium",
+                          "chromium-browser", "chrome"]) {
+        found.push(path.join(dir, name));
+      }
+    }
+  }
+
+  for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+    if (!dir) continue;
+    for (const name of BROWSER_NAMES) {
+      found.push(path.join(dir, name));
+      if (process.platform === "win32") found.push(path.join(dir, name + ".exe"));
+    }
+  }
+  return [...new Set(found)];
+}
+
+function findBrowser() {
+  for (const candidate of browserCandidates()) {
+    try {
+      if (fs.statSync(candidate).isFile()) return candidate;
+    } catch {
+      // not there; try the next one
+    }
+  }
+  return null;
+}
+
+const executablePath = findBrowser();
+if (!executablePath) {
+  console.error("No Chrome, Chromium or Edge was found on this machine.");
+  console.error("Install one, or point at it directly:");
+  console.error("  BURHAN_BROWSER=/path/to/chrome node tests/browser.mjs <url>");
+  console.error("Looked in: " + browserCandidates().slice(0, 8).join(", ") + " ...");
+  process.exit(2);
+}
+
+// ---------------------------------------------------------------- arguments
+const args = process.argv.slice(2);
+if (args[0] === "--help" || args[0] === "-h") {
+  console.log("usage: node tests/browser.mjs <url> [screenshot-dir]");
+  console.log("  <url> is the one the window printed, token included.");
+  process.exit(0);
+}
+const URL_ = args[0];
+if (!URL_) {
+  console.error("usage: node tests/browser.mjs <url> [screenshot-dir]");
+  console.error("  <url> is the one the window printed, token included:");
+  console.error("  http://127.0.0.1:8788/?k=<token>");
+  process.exit(2);
+}
+
+const stamp = new Date().toISOString().replace(/[:.]/g, "-").replace("Z", "");
+const SHOTS = path.resolve(args[1] || path.join(os.tmpdir(), "burhan-shots-" + stamp));
 fs.mkdirSync(SHOTS, { recursive: true });
+
+// The screenshots and the log are evidence, never part of the tool. Say so if someone
+// points the output at the repository, because a stray PNG there would get committed.
+const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const insideRepo = !path.relative(repoRoot, SHOTS).startsWith("..");
+if (insideRepo) {
+  console.log("note: the screenshot folder is inside the repository; it is ignored by");
+  console.log("      .gitignore, but a folder under the system temp directory is tidier.");
+}
 
 const log = [];
 const say = (text) => { console.log(text); log.push(text); };
 const fail = (text) => { console.error("FAILED: " + text); process.exitCode = 1; throw new Error(text); };
 
+say("browser: " + executablePath);
+say("url: " + URL_);
+say("screenshots: " + SHOTS);
+
 const browser = await puppeteer.launch({
-  executablePath: "/usr/bin/google-chrome",
+  executablePath,
   headless: "new",
   args: ["--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--window-size=1400,1000"],
   defaultViewport: { width: 1400, height: 1000 },
@@ -31,7 +162,7 @@ page.on("pageerror", (e) => say("  page error: " + e.message));
 page.on("dialog", async (d) => { say("  dialog: " + d.message()); await d.accept(); });
 
 async function shot(name) {
-  await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });
+  await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: false });
   say(`  screenshot ${name}.png`);
 }
 const text = () => page.evaluate(() => document.body.innerText);
@@ -220,7 +351,7 @@ await report.waitForSelector("main");
 const reportText = await report.evaluate(() => document.body.innerText);
 if (!reportText.includes("Every calculation on this page")) fail("the report is missing its calculations section");
 say("  report opened, calculations section present, length " + reportText.length);
-await report.screenshot({ path: `${SHOTS}/09-report.png` });
+await report.screenshot({ path: path.join(SHOTS, "09-report.png") });
 say("  screenshot 09-report.png");
 await report.close();
 await page.bringToFront();
@@ -231,5 +362,6 @@ await waitFor("Burhan is closed");
 say("  window closed: " + (await text()).includes("Burhan is closed"));
 
 await browser.close();
-fs.writeFileSync(`${SHOTS}/log.txt`, log.join("\n"));
+fs.writeFileSync(path.join(SHOTS, "log.txt"), log.join("\n") + "\n");
 console.log("\nall controls exercised");
+console.log("screenshots and log: " + SHOTS);

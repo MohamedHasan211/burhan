@@ -214,6 +214,57 @@ prints one line per check and a final count, for example `76 of 76 passed`. Ever
 check is a value known independently of this code. If the count is not complete,
 the tool is not in the state it claims to be in.
 
+## Working on the tool
+
+The tool itself needs Python 3.8 or newer and nothing else: no third-party packages, no
+Node, no browser. That is the whole runtime.
+
+The two test layers are:
+
+```
+python burhan.py selftest           the checks, each against a value from outside this code
+python -m unittest discover -s tests   the same plus end-to-end runs of every command
+```
+
+There is a third piece, `tests/browser.mjs`, which is not part of the suite and is not
+needed to use the tool: it opens the window in a real browser, clicks every control,
+checks what the page shows, and writes one screenshot per step. It needs its own
+tools:
+
+1. **Node 18 or newer** (`node --version`).
+2. **Chrome, Chromium or Edge installed.** It is found automatically: `$BURHAN_BROWSER`,
+   then `$PUPPETEER_EXECUTABLE_PATH`, then `$CHROME_PATH`, then the usual install
+   folders for the system (Program Files and `%LOCALAPPDATA%` on Windows,
+   `/Applications` on macOS, `/usr/bin` and `/opt` on Linux), then `PATH`. To point it
+   at one directly: `BURHAN_BROWSER=/path/to/chrome node tests/browser.mjs ...`.
+3. **puppeteer-core**, resolved the ordinary way from a `node_modules` folder in the
+   tool's own folder:
+
+```
+npm install --no-save puppeteer-core
+```
+
+`--no-save` keeps it out of any package file, and `.gitignore` keeps `node_modules`,
+the screenshots and the log out of the repository.
+
+Run it in two terminals, from the tool's folder:
+
+```
+python burhan_ui.py --no-browser          # prints: Burhan is open at http://127.0.0.1:PORT/?k=TOKEN
+node tests/browser.mjs "http://127.0.0.1:PORT/?k=TOKEN"
+```
+
+The URL is the one the server printed, token included; without the token the page
+refuses to answer. The screenshots and `log.txt` go to a fresh folder under the
+system's temporary directory unless you give a folder as the second argument:
+
+```
+node tests/browser.mjs "http://127.0.0.1:PORT/?k=TOKEN" /tmp/burhan-shots
+```
+
+It exits 0 when every step passed, 1 when a step failed (the line says which), and 2
+when Node, the browser or puppeteer-core is missing.
+
 ## Files
 
 - `burhan.py` — the commands
@@ -234,3 +285,5 @@ the tool is not in the state it claims to be in.
 - `install.ps1`, `install.py`, `run.bat` — installation and the menu
 - `tests/` — the same checks plus end-to-end runs of every command and of the
   update path
+- `tests/browser.mjs` — the window driven with real clicks in a real browser, one
+  screenshot per step; development evidence, needs Node and a browser of its own

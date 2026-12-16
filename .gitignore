@@ -5,3 +5,10 @@ __pycache__/
 .DS_Store
 reports/
 demo/
+
+# the browser test's development dependency and its evidence: never part of the tool
+node_modules/
+screenshots/
+shots/
+tests/shots/
+*.log

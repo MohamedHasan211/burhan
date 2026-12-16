@@ -1,8 +1,8 @@
 {
  "files": {
   "Burhan.cmd": "5f04512fff9afc5a933852cf4cd7e2ada6a31e53c03647bde345b2148ca3933a",
-  "README.md": "5940920f1f59507a67604480d8e62e5e3c8327253631af399f65d7b761c625a3",
-  "burhan.py": "3236f116c208cc48c96409ba5f7468356318a87d0dad90b8af1b00f57a74d185",
+  "README.md": "a80c3a9cb67939fcc6848b2fbeea091dcf6b973fe44cd37e889eac019cdcaeee",
+  "burhan.py": "3445b1830c9a7f44b47ee47be986ec5935ee59c10e901a3dda9ec326db919d95",
   "burhan_calc.py": "64b21fa93b34341cc3174c52d7e62da9e87da3a5dcf8e18316171746c06a2736",
   "burhan_doctor.py": "0ef27ed04a0633c422e670680c57ec24057852961e94a60d217cfb939fc17a20",
   "burhan_judge.py": "df3a7378557a4ef4a6d2ee25a3eb6d4de41448343af9a49ae97df82588eb1127",
@@ -21,5 +21,5 @@
   "run.bat": "c5b8c5f086a850f37f64c4b280c1dbcfcb0234f4319c59d7bbc0f9b3ca7b6645"
  },
  "notes": "the window: numbers in, judgments out, every number clickable",
- "version": "1.1.0"
+ "version": "1.1.1"
 }
