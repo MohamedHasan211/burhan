@@ -331,8 +331,14 @@ def trend(store, metric, book, alpha, power, platform=None):
                   (book.span(n_id), book.span(p_id),
                    book.span(conventions(book, alpha, power)[0]), book.span(slope_id)))
         if low_id:
-            detail += (" The interval for that slope runs from %s to %s." %
-                       (book.span(low_id), book.span(high_id)))
+            if book.value(low_id) == book.value(high_id):
+                detail += (" Both ends of that interval are the same number: his records "
+                           "fall on one line exactly, so the spread it is built from is "
+                           "zero. That is a property of these numbers, not evidence that "
+                           "the next record will land on the line.")
+            else:
+                detail += (" The interval for that slope runs from %s to %s." %
+                           (book.span(low_id), book.span(high_id)))
         what = ("One record at the other extreme, or a change in what he counts part-way "
                 "through the series, would move this. Re-run after the next few records "
                 "and see whether the sign of S holds.")
@@ -869,10 +875,19 @@ def forecast(store, metric, book, alpha, power, platform=None):
                              "it is wide because a single record can land anywhere the spread "
                              "allows.")
     calcs = [yhat_id, half_id, low_id, high_id]
-    detail = ("One step ahead the line puts it at %s, and the interval for a single future "
-              "record runs from %s to %s. The interval is the answer; the middle number is "
-              "not a prediction he should plan on." %
-              (book.span(yhat_id), book.span(low_id), book.span(high_id)))
+    if book.value(low_id) == book.value(high_id):
+        # A perfect line has no residual spread, so the interval has no width. Printing
+        # "from X to X" would look like an interval and read as certainty.
+        detail = ("One step ahead the line puts it at %s, and the interval for a single "
+                  "future record collapses to %s: his records fall on one line exactly, so "
+                  "the spread the interval is built from is zero. A zero-width interval is "
+                  "a property of these numbers, not a promise that the next record lands on "
+                  "the line." % (book.span(yhat_id), book.span(low_id)))
+    else:
+        detail = ("One step ahead the line puts it at %s, and the interval for a single "
+                  "future record runs from %s to %s. The interval is the answer; the middle "
+                  "number is not a prediction he should plan on." %
+                  (book.span(yhat_id), book.span(low_id), book.span(high_id)))
     return _state("forecast", "One step ahead, as an interval.", detail, calcs,
                   [alpha_note(book, alpha, power),
                    "The axis is %s, so one step is one %s." % (axis_note,

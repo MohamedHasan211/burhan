@@ -20,6 +20,7 @@ echo  12  Demo (labelled, kept apart)
 echo  13  Doctor
 echo  14  Self-test
 echo  15  Update
+echo  16  Open the window (no commands)
 echo   0  Exit
 echo.
 set /p choice="  choose: "
@@ -38,6 +39,7 @@ if "%choice%"=="12" goto demo
 if "%choice%"=="13" goto doctor
 if "%choice%"=="14" goto selftest
 if "%choice%"=="15" goto update
+if "%choice%"=="16" goto window
 if "%choice%"=="0" exit /b 0
 goto menu
 
@@ -125,5 +127,10 @@ goto menu
 
 :update
 python burhan.py update
+pause
+goto menu
+
+:window
+python burhan.py ui
 pause
 goto menu
