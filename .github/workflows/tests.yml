@@ -106,20 +106,10 @@ jobs:
         shell: pwsh
         run: |
           $log = Join-Path $env:RUNNER_TEMP "burhan-upgraded-ui.log"
-          $env:BURHAN_UI_PORT = "8801"
-          $env:BURHAN_UI_LOG = $log
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-upgrade-data"
-          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
-          & $cmd /c "`"$(Join-Path $env:BURHAN_PREV 'Burhan.cmd')`""
-          Write-Host "cmd /c exit code: $LASTEXITCODE"
-          $url = $null
-          for ($i = 0; $i -lt 60; $i++) {
-            Start-Sleep -Milliseconds 500
-            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
-          }
-          Write-Host "--- launcher log ---"
-          if (Test-Path $log) { Get-Content $log } else { Write-Host "(no window log)" }
-          if (-not $url) { throw "the window did not open from the upgraded folder" }
+          # the launcher is started with its own timeout, never called in a way that waits
+          # for the window it opens; the harness prints the launcher and window logs
+          $url = ./tests/start-window.ps1 -Launcher (Join-Path $env:BURHAN_PREV "Burhan.cmd") -Log $log -Port 8801
           Write-Host "window at $url"
           $state = Invoke-RestMethod -Uri ($url -replace "/\?k=", "/api/state?k=")
           Write-Host "window version $($state.version), records $($state.records.Count)"
@@ -180,17 +170,8 @@ jobs:
         shell: pwsh
         run: |
           $log = Join-Path $env:RUNNER_TEMP "burhan-legacy-ui.log"
-          $env:BURHAN_UI_PORT = "8807"
-          $env:BURHAN_UI_LOG = $log
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-legacy-data"
-          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
-          & $cmd /c "`"$(Join-Path $env:BURHAN_PREV 'Burhan.cmd')`""
-          $url = $null
-          for ($i = 0; $i -lt 60; $i++) {
-            Start-Sleep -Milliseconds 500
-            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
-          }
-          if (-not $url) { throw "the upgraded launcher opened no window" }
+          $url = ./tests/start-window.ps1 -Launcher (Join-Path $env:BURHAN_PREV "Burhan.cmd") -Log $log -Port 8807
           $state = Invoke-RestMethod -Uri ($url -replace "/\?k=", "/api/state?k=")
           Write-Host "window version $($state.version), records $($state.records.Count)"
           if ($state.records.Count -ne 2) { throw "the window does not see his two records" }
@@ -246,32 +227,13 @@ jobs:
           $target = $env:BURHAN_TARGET
           $log = Join-Path $env:RUNNER_TEMP "burhan-ui.log"
           $start = Join-Path $env:TEMP "burhan-start.log"
-          $env:BURHAN_UI_PORT = "8799"
-          $env:BURHAN_UI_LOG = $log
           $env:BURHAN_START_LOG = $start
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-data"
           Write-Host "TEMP is $env:TEMP ; launcher log is $start"
-          # cmd /c runs the .cmd the way Explorer does when it is double-clicked, and its
-          # exit code is visible here. Start-Process hides both.
-          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
-          & $cmd /c "`"$(Join-Path $target 'Burhan.cmd')`""
-          Write-Host "cmd /c exit code: $LASTEXITCODE"
-          $url = $null
-          for ($i = 0; $i -lt 60; $i++) {
-            Start-Sleep -Milliseconds 500
-            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
-          }
-          # A launch that fails must say why: the launcher writes every step to its own
-          # log, and pythonw's crash is written there too, so print both before failing.
-          Write-Host "--- launcher log ---"
-          if (Test-Path $start) { Get-Content $start } else { Write-Host "(no launcher log at $start)" }
-          Write-Host "--- window log ---"
-          if (Test-Path $log) { Get-Content $log } else { Write-Host "(no window log at $log)" }
-          Write-Host "--- anything the launcher wrote in TEMP ---"
-          Get-ChildItem $env:TEMP -Filter "burhan*" -ErrorAction SilentlyContinue | Format-Table Name,Length,LastWriteTime -AutoSize | Out-String | Write-Host
-          Write-Host "--- python processes ---"
-          Get-Process python,pythonw -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize | Out-String | Write-Host
-          if (-not $url) { throw "the launcher never opened the window: no url in the log" }
+          # Started the way Explorer starts it, with a timeout of its own: a launch that
+          # does not return is reported as a failed launch in seconds, and the launcher
+          # log, pythonw's own output and the process list are printed when it fails.
+          $url = ./tests/start-window.ps1 -Launcher (Join-Path $target "Burhan.cmd") -Log $log -Port 8799
           "the launcher opened: $url" | Write-Host
           $state = Invoke-RestMethod -Uri ($url -replace "/\?k=", "/api/state?k=")
           Write-Host "version $($state.version), records $($state.records.Count)"
@@ -331,22 +293,9 @@ jobs:
         run: |
           $target = $env:BURHAN_TARGET
           $log = Join-Path $env:RUNNER_TEMP "burhan-ui.log"
-          $start = Join-Path $env:TEMP "burhan-start.log"
-          $env:BURHAN_UI_PORT = "8805"
-          $env:BURHAN_UI_LOG = $log
-          $env:BURHAN_START_LOG = $start
+          $env:BURHAN_START_LOG = Join-Path $env:TEMP "burhan-start.log"
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-browser-data"
-          $cmd = Join-Path $env:SystemRoot "System32\cmd.exe"
-          & $cmd /c "`"$(Join-Path $target 'Burhan.cmd')`""
-          Write-Host "cmd /c exit code: $LASTEXITCODE"
-          $url = $null
-          for ($i = 0; $i -lt 60; $i++) {
-            Start-Sleep -Milliseconds 500
-            if (Test-Path $log) { $url = (Get-Content $log -Raw).Trim().Split("`n")[0]; if ($url) { break } }
-          }
-          Write-Host "--- launcher log ---"
-          if (Test-Path $start) { Get-Content $start } else { Write-Host "(no launcher log)" }
-          if (-not $url) { throw "the launcher never opened the window: no url in the log" }
+          $url = ./tests/start-window.ps1 -Launcher (Join-Path $target "Burhan.cmd") -Log $log -Port 8805
           "BURHAN_URL=$url" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "the launcher opened: $url"
       - name: click every control in a real browser
@@ -480,9 +429,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the worker did not start again" }
           $lock = Join-Path $env:BURHAN_HOME "worker.lock"
           if (-not (Test-Path $lock)) { throw "there is no worker.lock to read the pid from" }
-          $pid = (Get-Content $lock -Raw | ConvertFrom-Json).pid
-          Write-Host "killing the worker, pid $pid"
-          Stop-Process -Id $pid -Force
+          # not $pid: PowerShell's own $PID is a session variable, and writing to it fails
+          $workerPid = (Get-Content $lock -Raw | ConvertFrom-Json).pid
+          Write-Host "killing the worker, pid $workerPid"
+          Stop-Process -Id $workerPid -Force
           $respawn = $null
           for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Seconds 1
@@ -493,12 +443,21 @@ jobs:
           if (-not $respawn) { throw "the worker was killed and nothing was written about it" }
           Write-Host "respawn line: $respawn"
           if ($respawn -notmatch "exit_code") { throw "the respawn line carries no exit code" }
-          # the two lines that prove the panel and the log agree
+          # the two lines that prove the panel and the log agree: the respawn line above,
+          # and the sentence the panel itself renders about it
           Write-Host "--- the respawn line, as the runner asked for it ---"
           Write-Host $respawn
-          Write-Host "--- every Earlier: line the panel could show ---"
+          Write-Host "--- every respawn line the log holds ---"
           Get-Content (Join-Path $env:BURHAN_HOME "worker.log") |
             Where-Object { $_ -match '"kind": "respawn"' } | ForEach-Object { Write-Host $_ }
+          Write-Host "--- the Earlier: sentence, as the panel renders it ---"
+          $afterLog = Join-Path $env:RUNNER_TEMP "burhan-worker-ui4.log"
+          $env:BURHAN_PANEL_TIMEOUT = "240"
+          $afterUrl = ./tests/start-window.ps1 -Launcher (Join-Path $target "Burhan.cmd") -Log $afterLog -Port 8814
+          $shown = node tests/worker-panel.mjs respawn "$afterUrl" (Join-Path $env:RUNNER_TEMP "worker-shots") 2>&1 | Out-String
+          Write-Host $shown
+          if ($LASTEXITCODE -ne 0) { throw "the panel did not show the Earlier: sentence after the kill" }
+          if ($shown -notmatch "Earlier: ") { throw "the panel printed no Earlier: sentence" }
       - name: the logs and the screenshots, whatever happened
         if: always()
         shell: pwsh

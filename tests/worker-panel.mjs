@@ -11,6 +11,10 @@
  *       opens the window again, waits until the last attempt shows a file that was read,
  *       screenshots the panel, then clicks Stop it and waits until the panel says stopped.
  *
+ *   node tests/worker-panel.mjs respawn <url> <screenshot-dir>
+ *       opens the window after the worker was killed under it, waits until the panel shows
+ *       the "Earlier: " sentence, and prints that sentence as the panel renders it.
+ *
  * Needs puppeteer-core next to the tool's files (`npm install --no-save puppeteer-core`)
  * and a Chrome, Chromium or Edge to drive. Exit 0 when every step happened, 1 when one
  * did not, 2 when the setup is missing.
@@ -21,8 +25,8 @@ import path from "node:path";
 
 const args = process.argv.slice(2);
 const mode = args[0];
-if (!mode || !["start", "after"].includes(mode)) {
-  console.error("usage: node tests/worker-panel.mjs start|after <url> [folder] [screenshot-dir]");
+if (!mode || !["start", "after", "respawn"].includes(mode)) {
+  console.error("usage: node tests/worker-panel.mjs start|after|respawn <url> [folder] [screenshot-dir]");
   process.exit(2);
 }
 
@@ -192,7 +196,7 @@ try {
     const closed = await page.evaluate(() => document.body.innerText);
     if (!closed.includes("Burhan is closed")) fail("the window did not close");
     say("  the window is closed");
-  } else {
+  } else if (mode === "after") {
     step("opening the window again to read what the worker did while it was closed");
     await page.waitForFunction(() => {
       const blocks = document.querySelectorAll("#worker-body .wblock");
@@ -222,6 +226,31 @@ try {
     }
     step("screenshotting the panel after the stop");
     await shot("worker-panel-stopped");
+  } else {
+    // The worker was killed under the window. What a person reads is the sentence that
+    // begins "Earlier: ", so that sentence is what this prints -- the log line beside it
+    // is evidence, but it is not what the panel says.
+    step("opening the window to read what it says about the kill");
+    await page.waitForFunction(
+      () => /Earlier:/.test(document.getElementById("worker-history").textContent),
+      { timeout: 60000 });
+    const seen = await panel();
+    say("  state: " + seen.state + " | " + seen.sentence);
+    say("  history: " + (seen.history || "(none)"));
+    const at = (seen.history || "").indexOf("Earlier:");
+    if (at < 0) fail("the panel shows no Earlier: sentence after the kill");
+    const earlier = seen.history.slice(at).trim();
+    say("  earlier: " + earlier);
+    if (!/code -?\d+/.test(earlier)) {
+      fail("the Earlier: sentence carries no exit code: " + earlier);
+    }
+    step("screenshotting the panel after the kill");
+    await shot("worker-panel-respawn");
+    step("closing the window; the worker is a separate process and keeps running");
+    await page.click("#btn-quit");
+    await new Promise((r) => setTimeout(r, 1500));
+    const closed = await page.evaluate(() => document.body.innerText);
+    if (!closed.includes("Burhan is closed")) fail("the window did not close");
   }
   say("done: " + mode);
 } catch (err) {
