@@ -95,7 +95,9 @@ jobs:
           Write-Host "the folder's own manifest still says version $local (an update does not replace it)"
           if ($got -ne $want) { throw "the upgraded Burhan.cmd is not the shipped launcher" }
           $env:BURHAN_HOME = Join-Path $env:RUNNER_TEMP "burhan-upgrade-data"
-          $list = python "$env:BURHAN_PREV\burhan.py" list
+          # Out-String on purpose: the command prints several lines, and -notmatch on an
+          # array returns the lines that did NOT match, which an if treats as true.
+          $list = python "$env:BURHAN_PREV\burhan.py" list | Out-String
           Write-Host $list
           if ($list -notmatch "2,400") { throw "his records did not survive the upgrade" }
           $backup = Get-ChildItem (Join-Path $env:BURHAN_PREV "data") -Filter "backup-1.0.1-*"
@@ -398,6 +400,10 @@ jobs:
           "date,platform,reach,likes`n2026-12-05,tiktok,2100,48`n" | Out-File -FilePath (Join-Path $exports "first.csv") -Encoding utf8
           "BURHAN_TARGET=$target" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "BURHAN_EXPORTS=$exports" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # the data home has to survive into the later steps, or Join-Path gets nothing
+          "BURHAN_HOME=$env:BURHAN_HOME" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "data home: $env:BURHAN_HOME"
+          Write-Host "exports folder: $exports"
       - name: open the window and start the worker from the panel
         shell: pwsh
         run: |
@@ -421,7 +427,9 @@ jobs:
       - name: a file is read with the window closed
         shell: pwsh
         run: |
+          if (-not $env:BURHAN_HOME) { throw "BURHAN_HOME is not set in this step" }
           $data = Join-Path $env:BURHAN_HOME "burhan.json"
+          Write-Host "watching for the store at: $data"
           "date,platform,reach,likes`n2026-12-06,tiktok,2250,52`n2026-12-07,tiktok,2310,55`n" |
             Out-File -FilePath (Join-Path $env:BURHAN_EXPORTS "second.csv") -Encoding utf8
           $count = 0
@@ -434,7 +442,9 @@ jobs:
           }
           Write-Host "records in the store after the window was closed: $count"
           if ([int]$count -lt 3) { throw "the worker did not read the second file while the window was closed" }
-          $lines = Get-Content (Join-Path $env:BURHAN_HOME "worker.log")
+          $worker_log = Join-Path $env:BURHAN_HOME "worker.log"
+          Write-Host "worker log: $worker_log"
+          $lines = Get-Content $worker_log
           $read = $lines | Where-Object { $_ -match '"name": "second.csv"' -and $_ -match '"outcome": "read"' }
           if (-not $read) { throw "no item-end line reading second.csv" }
           Write-Host "read line: $read"
