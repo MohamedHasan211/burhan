@@ -698,7 +698,15 @@ def _():
     import urllib.request
     import burhan_ui
     folder = tempfile.mkdtemp()
-    httpd, url = burhan_ui.make_server(0, os.path.join(folder, "burhan.json"))
+    # This check also runs inside the staging folder of an update, while the window
+    # that started the update is still listening on BURHAN_UI_PORT. A self-test that
+    # took that port would fail for a reason that has nothing to do with the code.
+    held_port = os.environ.pop("BURHAN_UI_PORT", None)
+    try:
+        httpd, url = burhan_ui.make_server(0, os.path.join(folder, "burhan.json"))
+    finally:
+        if held_port is not None:
+            os.environ["BURHAN_UI_PORT"] = held_port
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     try:

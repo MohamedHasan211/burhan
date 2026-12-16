@@ -128,6 +128,10 @@ def apply(local_version, base_url=None, keep_backup=True):
         env = dict(os.environ)
         env["BURHAN_HOME"] = data_home
         env["PYTHONIOENCODING"] = "utf-8"
+        # The update is often run from inside the window, which is listening on this
+        # port right now. The staged self-test must not try to take it.
+        env.pop("BURHAN_UI_PORT", None)
+        env.pop("BURHAN_UI_LOG", None)
         proc = subprocess.run([sys.executable, os.path.join(staging, "burhan.py"),
                                "selftest", "--quiet"], cwd=staging, env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

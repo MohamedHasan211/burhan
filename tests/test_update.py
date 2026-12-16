@@ -96,12 +96,13 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def run(args, home, base=None):
+def run(args, home, base=None, extra_env=None):
     env = dict(os.environ)
     env["BURHAN_HOME"] = home
     env["PYTHONIOENCODING"] = "utf-8"
     if base:
         env["BURHAN_UPDATE_BASE"] = base
+    env.update(extra_env or {})
     proc = subprocess.run([sys.executable] + args, env=env, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, timeout=600)
     return proc.returncode, proc.stdout.decode("utf-8", "replace")
@@ -155,6 +156,27 @@ class Update(unittest.TestCase):
         backups = [name for name in os.listdir(os.path.join(self.app, "data"))
                    if name.startswith("backup-%s" % self.current)]
         self.assertTrue(backups, "the previous files were not kept")
+
+    def test_update_lands_while_a_window_holds_its_port(self):
+        # The window's own Update button runs this update from inside the running
+        # server, with BURHAN_UI_PORT set to the port that server is listening on.
+        # The staged self-test used to inherit that port, fail to bind it, and take
+        # the whole update down with it, so the window could never update itself.
+        # This test holds the port for real, exactly as the window does.
+        import socket
+        held = socket.socket()
+        held.bind(("127.0.0.1", 0))
+        held.listen(1)
+        try:
+            with Server(self.v2) as base:
+                code, out = run([os.path.join(self.app, "burhan.py"), "update"],
+                                self.home, base,
+                                extra_env={"BURHAN_UI_PORT": str(held.getsockname()[1])})
+                self.assertEqual(code, 0, out)
+                self.assertIn("updated from %s to %s" % (self.current, self.next), out)
+        finally:
+            held.close()
+        self.assertEqual(self.version_of(self.app), self.next)
 
     def test_update_to_a_broken_version_changes_nothing(self):
         self.test_update_from_the_first_version_lands()
