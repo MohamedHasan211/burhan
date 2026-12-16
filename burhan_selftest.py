@@ -490,7 +490,8 @@ def _():
     book = C.Book(mode="text")
     judgment = J.compare(store, "reach", "2026-12-07", book, 0.05, 0.8)
     detail = judgment["detail"]
-    assert "-" not in detail.split("The difference is")[1][:40], detail
+    tail = detail.split(" is ", 1)[1][:30]
+    assert "-" not in tail, detail
 
 
 # --------------------------------------------------------------------- report

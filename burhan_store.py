@@ -138,9 +138,18 @@ class Store(object):
         self.doc["rows"] = [r for r in self.doc["rows"] if r.get("id") != row_id]
         return len(self.doc["rows"]) < before
 
-    def series(self, metric):
-        """[(date, value, row)] for one metric, oldest first."""
-        return [(r["date"], r["values"][metric], r) for r in self.rows(metric)]
+    def series(self, metric, platform=None):
+        """[(date, value, row)] for one metric, oldest first, optionally one platform."""
+        return [(r["date"], r["values"][metric], r) for r in self.rows(metric, platform)]
+
+    def platforms(self, metric):
+        """Every platform that carries this metric, in the order they first appear."""
+        seen = []
+        for row in self.rows(metric):
+            name = row.get("platform") or ""
+            if name not in seen:
+                seen.append(name)
+        return seen
 
     def values(self, metric):
         return [v for _, v, _ in self.series(metric)]

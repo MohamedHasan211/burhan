@@ -71,26 +71,54 @@ def build_report(store, metrics, path, open_it=False, demo=False, ratios=True):
     power = settings.get("power", 0.8)
     blocks = []
     for metric in metrics:
-        rows = store.rows(metric)
-        if not rows:
+        if not store.rows(metric):
             continue
-        keys = []
-        for row in rows:
-            for key in row.get("values", {}):
-                if key not in keys:
-                    keys.append(key)
-        ids = Rep.record_calcs(store, book, rows, keys)
-        judged = J.judge_metric(store, metric, book, alpha, power)
-        blocks.append({
-            "title": store.label(metric),
-            "metric": metric,
-            "row_ids": ids,
-            "table": Rep.table_for(store, book, metric, ids),
-            "judgments": judged["judgments"],
-            "lede": "Every row below is one record, with the source it came in with. "
-                    "The cards under the table are the judgments that this metric "
-                    "supports, and each one names the numbers it used.",
-        })
+        plats = J.platforms(store, metric)
+        groups = [None] if len(plats) <= 1 else plats
+        for platform in groups:
+            rows = store.rows(metric, platform)
+            if not rows:
+                continue
+            keys = []
+            for row in rows:
+                for key in row.get("values", {}):
+                    if key not in keys:
+                        keys.append(key)
+            ids = Rep.record_calcs(store, book, rows, keys)
+            judged = J.judge_metric(store, metric, book, alpha, power, platform)
+            title = store.label(metric)
+            if platform is not None:
+                title += " · %s" % (platform or "no platform")
+            blocks.append({
+                "title": title,
+                "metric": metric,
+                "row_ids": ids,
+                "table": Rep.table_for(store, book, metric, ids, platform),
+                "judgments": judged["judgments"],
+                "lede": "Every row below is one record, with the source it came in with. "
+                        "The cards under the table are the judgments that this metric "
+                        "supports on this platform alone, and each one names the numbers "
+                        "it used.",
+            })
+        if len(plats) > 1:
+            base = plats[0]
+            comparisons = []
+            for other in plats[1:]:
+                judgment = J.compare_platforms(store, metric, other, base, book, alpha, power)
+                comparisons.append(("Across platforms: %s against %s" %
+                                    (other or "no platform", base or "no platform"),
+                                    judgment))
+            blocks.append({
+                "title": "%s across platforms" % store.label(metric),
+                "metric": metric,
+                "row_ids": {},
+                "table": "",
+                "judgments": comparisons,
+                "lede": "These records come from more than one platform, and the two are "
+                        "different populations with different scales. Each platform is "
+                        "judged on its own records above. This card compares them with each "
+                        "other rather than fitting one trend through both.",
+            })
     if ratios:
         for key, spec in R.RATIOS.items():
             if not store.rows(spec["den"]):
@@ -206,7 +234,7 @@ def cmd_show(args):
     store = store_for(args)
     book = C.Book(mode="text")
     settings = store.settings()
-    series = store.series(args.metric)
+    series = store.series(args.metric, args.platform)
     if not series:
         say("no records for %s" % args.metric)
         return 1
@@ -214,7 +242,8 @@ def cmd_show(args):
     for date, value, row in series:
         say("  %s  %-10s %10s   %s" % (date, (row.get("platform") or "-")[:10],
                                        C.fmt(value, 2), row.get("source", "")))
-    level = J.level(store, args.metric, book, settings["alpha"], settings["power"])
+    level = J.level(store, args.metric, book, settings["alpha"], settings["power"],
+                    args.platform)
     print_judgment(book, "Level", level, show_calcs=not args.brief)
     return 0
 
@@ -231,12 +260,31 @@ def cmd_judge(args):
         if not store.rows(metric):
             say("no records for %s" % metric)
             continue
-        say("")
-        say("#" * 60)
-        say("# %s" % store.label(metric))
-        say("#" * 60)
-        judged = J.judge_metric(store, metric, book, settings["alpha"], settings["power"])
-        print_judgments(book, judged["judgments"], show_calcs=not args.brief)
+        plats = J.platforms(store, metric)
+        if args.platform is not None:
+            groups = [args.platform]
+        else:
+            groups = [None] if len(plats) <= 1 else plats
+        for platform in groups:
+            say("")
+            say("#" * 60)
+            say("# %s" % store.label(metric) +
+                ("" if platform is None else " · %s" % (platform or "no platform")))
+            say("#" * 60)
+            judged = J.judge_metric(store, metric, book, settings["alpha"],
+                                    settings["power"], platform)
+            print_judgments(book, judged["judgments"], show_calcs=not args.brief)
+        if args.platform is None and len(plats) > 1:
+            base = plats[0]
+            for other in plats[1:]:
+                judgment = J.compare_platforms(store, metric, other, base, book,
+                                               settings["alpha"], settings["power"])
+                say("")
+                say("#" * 60)
+                say("# %s across platforms: %s against %s" %
+                    (store.label(metric), other or "no platform", base or "no platform"))
+                say("#" * 60)
+                print_judgment(book, "Across platforms", judgment, show_calcs=not args.brief)
     return 0
 
 
@@ -244,7 +292,8 @@ def cmd_trend(args):
     store = store_for(args)
     settings = store.settings()
     book = C.Book(mode="text")
-    judgment = J.trend(store, args.metric, book, settings["alpha"], settings["power"])
+    judgment = J.trend(store, args.metric, book, settings["alpha"], settings["power"],
+                       args.platform)
     print_judgment(book, "Trend in %s" % store.label(args.metric), judgment,
                    show_calcs=not args.brief)
     return 0
@@ -255,7 +304,7 @@ def cmd_point(args):
     settings = store.settings()
     book = C.Book(mode="text")
     judgment = J.latest(store, args.metric, book, settings["alpha"], settings["power"],
-                        value=args.value)
+                        value=args.value, platform=args.platform)
     print_judgment(book, "%s = %s against his record" % (store.label(args.metric),
                                                          C.fmt(args.value, 2)),
                    judgment, show_calcs=not args.brief)
@@ -267,7 +316,7 @@ def cmd_compare(args):
     settings = store.settings()
     book = C.Book(mode="text")
     judgment = J.compare(store, args.metric, args.cut, book, settings["alpha"],
-                         settings["power"])
+                         settings["power"], args.platform)
     print_judgment(book, "%s before and from %s" % (store.label(args.metric), args.cut),
                    judgment, show_calcs=not args.brief)
     return 0
@@ -525,28 +574,33 @@ def build_parser():
 
     p = subs.add_parser("show", help="one series with its sources and its level")
     p.add_argument("--metric", required=True)
+    p.add_argument("--platform", help="only this platform's records")
     p.add_argument("--brief", action="store_true", help="hide the calculation blocks")
     p.set_defaults(func=cmd_show)
 
     p = subs.add_parser("judge", help="every judgment a metric supports")
     p.add_argument("--metric", action="append")
+    p.add_argument("--platform", help="only this platform's records")
     p.add_argument("--all", action="store_true")
     p.add_argument("--brief", action="store_true")
     p.set_defaults(func=cmd_judge)
 
     p = subs.add_parser("trend", help="is there a direction")
     p.add_argument("--metric", required=True)
+    p.add_argument("--platform", help="only this platform's records")
     p.add_argument("--brief", action="store_true")
     p.set_defaults(func=cmd_trend)
 
     p = subs.add_parser("point", help="is this value outside his own record")
     p.add_argument("--metric", required=True)
+    p.add_argument("--platform", help="only this platform's records")
     p.add_argument("--value", type=float, required=True)
     p.add_argument("--brief", action="store_true")
     p.set_defaults(func=cmd_point)
 
     p = subs.add_parser("compare", help="before and after a date")
     p.add_argument("--metric", required=True)
+    p.add_argument("--platform", help="only this platform's records")
     p.add_argument("--cut", required=True, help="YYYY-MM-DD: the first day of the second side")
     p.add_argument("--brief", action="store_true")
     p.set_defaults(func=cmd_compare)

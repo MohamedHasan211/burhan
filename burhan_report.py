@@ -120,8 +120,8 @@ def record_calcs(store, book, rows, metrics):
     return ids
 
 
-def table_for(store, book, metric, row_ids):
-    rows = store.rows(metric)
+def table_for(store, book, metric, row_ids, platform=None):
+    rows = store.rows(metric, platform)
     info = store.metric_info(metric)
     unit = info["unit"]
     out = ['<table class="data"><thead><tr><th>Date</th><th>Platform</th>'

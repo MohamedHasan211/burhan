@@ -11,21 +11,37 @@ the source of every input.
 
 ## Install
 
-One command in PowerShell:
+The primary path is `install.py`, because it is the part that is tested:
+
+```powershell
+python install.py
+```
+
+Run it from an extracted copy of the repository. It copies the tool to
+`%USERPROFILE%\burhan`, writes the `burhan` command, and runs the installed copy's
+own self-test. If that self-test fails it says so and exits non-zero; it never
+reports a success it did not see.
+
+The shortcut, once the repository is on GitHub:
 
 ```powershell
 irm https://raw.githubusercontent.com/MohamedHasan211/burhan/main/install.ps1 | iex
 ```
 
-It downloads the tool, copies it to `%USERPROFILE%\burhan`, writes the `burhan`
-command, and runs the installed copy's own self-test. If the self-test fails the
-install says it failed and exits non-zero; it never reports a success it did not see.
-
-Offline install: download the repository (Code → Download ZIP), extract it, then
+`install.ps1` only downloads the archive, extracts it, and calls `install.py`. It
+has not been run on a Windows machine in this build. If it fails, these three lines
+do the same thing by hand:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File install.ps1 -Offline
+git clone https://github.com/MohamedHasan211/burhan
+cd burhan
+python install.py
 ```
+
+If PowerShell refuses to run the script, add
+`-ExecutionPolicy Bypass -File install.ps1` to the command, or use the three lines
+above. If Python is missing, install it from python.org and run the command again;
+`install.ps1` opens that page for you and stops rather than pretending to succeed.
 
 ## The first three things to do
 
@@ -104,6 +120,14 @@ them is true.
   change of a given size would need. This is the branch that keeps the tool honest:
   it turns "no difference found" into "a difference smaller than this would have
   been invisible", which is what the data actually says.
+
+Every series is judged **per platform**, never pooled across platforms. Reach on
+TikTok and reach on Facebook are two populations with two scales, and a slope
+through the mixture is a trend of neither. So a metric with records from two
+platforms produces two sets of judgments, each on its own records and its own
+count, and one card that compares the platforms with each other. A platform with
+four records gets the "impossible with this data" card instead of borrowing
+strength from the other one. Pooling is right for a ratio and wrong for a series.
 
 Every one of those has a test against a value that does not come from this code:
 table values for the t distribution, `2/1024` for a binomial tail, `2/70` for

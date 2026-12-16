@@ -36,6 +36,43 @@ STATES = {
 }
 
 
+class View(object):
+    """One metric on one platform, or on all of them when platform is None.
+
+    Reach on TikTok and reach on Facebook are two populations with two scales.
+    A slope through the mixture is a trend of neither, so every judgment is made
+    on a single platform's own records unless the caller asks for the mixture on
+    purpose.
+    """
+
+    def __init__(self, store, metric, platform=None):
+        self.store = store
+        self.metric = metric
+        self.platform = platform
+
+    def series(self):
+        return self.store.series(self.metric, self.platform)
+
+    def rows(self):
+        return self.store.rows(self.metric, self.platform)
+
+    def label(self):
+        base = self.store.label(self.metric)
+        if self.platform is None:
+            return html.escape(base)
+        if self.platform == "":
+            return html.escape("%s · no platform" % base)
+        return html.escape("%s · %s" % (base, self.platform))
+
+    def info(self):
+        return self.store.metric_info(self.metric)
+
+
+def platforms(store, metric):
+    """The platforms that carry this metric, with an empty string for 'no platform'."""
+    return store.platforms(metric)
+
+
 def label_of(store, metric):
     """The metric's name, escaped: a metric key he defined can be any text he typed."""
     return html.escape(store.label(metric))
@@ -115,15 +152,16 @@ def _state(state, headline, detail, calcs, caveats=None, what=None):
 # ------------------------------------------------------------------ level
 
 
-def level(store, metric, book, alpha, power):
-    series = store.series(metric)
+def level(store, metric, book, alpha, power, platform=None):
+    view = View(store, metric, platform)
+    series = view.series()
     values = [v for _, v, _ in series]
     n = len(values)
     label = label_of(store, metric)
     if n == 0:
         return _state("impossible", "No records for %s yet." % label,
                       "Nothing can be said about a series with no numbers in it.", [])
-    info = store.metric_info(metric)
+    info = view.info()
     n_id = count_calc(book, n)
     mean_id = book.make(
         S.mean(values), "%s: mean" % label, "x̄ = Σx_i / n",
@@ -153,9 +191,9 @@ def level(store, metric, book, alpha, power):
                 note="The spread as a fraction of the level: how far a typical record "
                      "wanders from the average, in units of the average itself.")
             calcs.append(cv_id)
-    detail = ("From %s records. The mean is %s and the median is %s; when they sit far "
-              "apart the mean is being pulled by the extreme records." %
-              (book.span(n_id), book.span(mean_id), book.span(median_id)))
+    detail = ("The mean is %s and the median is %s; when they sit far apart the mean is "
+              "being pulled by the extreme records." %
+              (book.span(mean_id), book.span(median_id)))
     if cv_id:
         detail += (" A coefficient of variation of %s means a record typically lands that "
                    "far from the average as a fraction of it." % book.span(cv_id))
@@ -165,12 +203,13 @@ def level(store, metric, book, alpha, power):
 # ------------------------------------------------------------------ trend
 
 
-def trend(store, metric, book, alpha, power):
-    series = store.series(metric)
+def trend(store, metric, book, alpha, power, platform=None):
+    view = View(store, metric, platform)
+    series = view.series()
     values = [v for _, v, _ in series]
     n = len(values)
     label = label_of(store, metric)
-    info = store.metric_info(metric)
+    info = view.info()
     if n < 3:
         n_id = count_calc(book, n, "Records available")
         need_id = book.make(3, "Records a trend test needs",
@@ -182,7 +221,7 @@ def trend(store, metric, book, alpha, power):
             "nothing to test. %s is the first count with any room left for error." %
             book.span(need_id), [n_id, need_id],
             caveats=[alpha_note(book, alpha, power)])
-    xs, unit, axis_note = x_axis(store.rows(metric))
+    xs, unit, axis_note = x_axis(view.rows())
     mk = T.mann_kendall(values)
     sen = T.theil_sen(xs, values)
     fit = T.ols(xs, values)
@@ -210,7 +249,7 @@ def trend(store, metric, book, alpha, power):
         digits=3, note="The subtraction of one is the continuity correction: S moves in "
                        "whole steps, so the test steps back half a step before measuring.")
     p_id = book.make(
-        p_used, "p for the trend",
+        p_text(p_used), "p for the trend",
         "p = 2 · (1 - Φ(|z|))" if mk["exact_p"] is None
         else "p = the share of all arrangements whose |S| is at least this large",
         substituted=p_text(p_used), digits=4,
@@ -289,12 +328,14 @@ def trend(store, metric, book, alpha, power):
 # ----------------------------------------------------------------- latest
 
 
-def latest(store, metric, book, alpha, power, value=None, when=None):
-    series = store.series(metric)
+def latest(store, metric, book, alpha, power, value=None, when=None,
+           platform=None):
+    view = View(store, metric, platform)
+    series = view.series()
     values = [v for _, v, _ in series]
     n = len(values)
     label = label_of(store, metric)
-    info = store.metric_info(metric)
+    info = view.info()
     if n < 5:
         n_id = count_calc(book, n, "Records available")
         need_id = book.make(5, "Records this comparison needs",
@@ -335,9 +376,9 @@ def latest(store, metric, book, alpha, power, value=None, when=None):
         digits=3, note="The difference measured in units of the spread of the other records.")
     df_t_id = book.make(len(rest) - 1, "Degrees of freedom", "n_rest - 1", digits=0)
     p_t_id = book.make(
-        p_t, "p for that difference", "p = 2 · (1 - CDF_t(|t|, n_rest - 1))",
+        p_text(p_t), "p for that difference", "p = 2 · (1 - CDF_t(|t|, n_rest - 1))",
         substituted="%s on %s degrees of freedom" % (p_text(p_t), book.text(df_t_id)),
-        digits=4,
+        digits=None,
         note="Assumes the other records are roughly symmetric around their mean. That is an "
              "assumption about his data, and the rank check below does not need it.")
     rank_pos_id = book.make(rank, "Where it ranks", "count of the other records below it, "
@@ -346,9 +387,9 @@ def latest(store, metric, book, alpha, power, value=None, when=None):
     total_id = book.make(total + 1, "Records in the comparison including this one",
                          "n", digits=0)
     rank_id = book.make(
-        p_rank, "p by rank alone", "p = 2 · min(r, n - r + 1) / (n + 1)",
+        p_text(p_rank), "p by rank alone", "p = 2 · min(r, n - r + 1) / (n + 1)",
         substituted="it is number %s of %s" % (book.text(rank_pos_id), book.text(total_id)),
-        digits=4,
+        digits=None,
         note="No distribution assumed: it asks how often a fresh value would land this far "
              "out among these values if nothing were different.")
     calcs = [rest_id, df_t_id, value_id, diff_id, t_id, p_t_id, rank_pos_id, total_id,
@@ -403,12 +444,13 @@ def latest(store, metric, book, alpha, power, value=None, when=None):
 # ------------------------------------------------------------------ limit
 
 
-def limit(store, metric, book, alpha, power, relative=0.10):
-    series = store.series(metric)
+def limit(store, metric, book, alpha, power, relative=0.10, platform=None):
+    view = View(store, metric, platform)
+    series = view.series()
     values = [v for _, v, _ in series]
     n = len(values)
     label = label_of(store, metric)
-    info = store.metric_info(metric)
+    info = view.info()
     if n < 4:
         n_id = count_calc(book, n, "Records available")
         return _state("impossible",
@@ -624,36 +666,46 @@ def ratio(store, key, book, alpha, power):
 # ---------------------------------------------------------------- compare
 
 
-def compare(store, metric, cut, book, alpha, power):
-    series = store.series(metric)
-    label = label_of(store, metric)
-    info = store.metric_info(metric)
-    before = [v for d, v, _ in series if d < cut]
-    after = [v for d, v, _ in series if d >= cut]
-    n1, n2 = len(before), len(after)
-    n1_id = count_calc(book, n1, "Records before the cut")
-    n2_id = count_calc(book, n2, "Records from the cut")
+def compare_values(left, right, view, name_left, name_right, book, alpha, power):
+    """Two groups of records compared, with the difference as left minus right.
+
+    Used twice: for a date cut on one platform, and for one platform against
+    another. The two are different questions and the card says which one it is.
+    """
+    info = view.info()
+    n1, n2 = len(left), len(right)
+    n1_id = count_calc(book, n1, "Records in %s" % name_left)
+    n2_id = count_calc(book, n2, "Records in %s" % name_right)
     if n1 < 2 or n2 < 2:
         return _state("impossible",
                       "Two records on each side are the minimum.",
-                      "Before the cut there are %s and from it %s." %
-                      (book.span(n1_id), book.span(n2_id)), [n1_id, n2_id],
+                      "%s has %s and %s has %s." %
+                      (name_left, book.span(n1_id), name_right, book.span(n2_id)),
+                      [n1_id, n2_id],
                       caveats=[alpha_note(book, alpha, power)])
-    mw = P.mann_whitney_exact(before, after)
-    # after minus before, so the sign of the difference matches the label on the card
-    w = S.welch(after, before, alpha)
-    hl = S.hodges_lehmann(after, before)
-    d = S.cohen_d(after, before)
-    mean_b_id = book.make(S.mean(before), "Mean before the cut", "x̄ = Σx/n",
+    mw = P.mann_whitney_exact(right, left)
+    mw_exact = mw[1] is not None
+    if mw_exact:
+        mw_p = mw[1]
+    else:
+        # repeated values make the exact permutation count undefined; the normal
+        # approximation with the tie correction is the honest fallback, and the
+        # card says which one it used
+        mw_p = P.mann_whitney_z(right, left)[2]
+    w = S.welch(left, right, alpha)
+    hl = S.hodges_lehmann(left, right)
+    d = S.cohen_d(left, right)
+    mean_b_id = book.make(S.mean(right), "Mean of %s" % name_right, "x-bar = sum(x)/n",
                           digits=2, unit=info["unit"])
-    mean_a_id = book.make(S.mean(after), "Mean from the cut", "x̄ = Σx/n",
+    mean_a_id = book.make(S.mean(left), "Mean of %s" % name_left, "x-bar = sum(x)/n",
                           digits=2, unit=info["unit"])
     diff_id = book.make(
-        w["diff"], "Difference of means (after - before)", "d = x̄_after - x̄_before",
+        w["diff"], "Difference of means (%s - %s)" % (name_left, name_right),
+        "d = mean(left) - mean(right)",
         substituted="%s - %s" % (book.text(mean_a_id), book.text(mean_b_id)),
         digits=2, unit=info["unit"])
     half_id = book.make(w["half"], "Half-width of the interval",
-                        "t(1-α/2, df) · sqrt(s1²/n1 + s2²/n2)",
+                        "t(1-alpha/2, df) * sqrt(s1^2/n1 + s2^2/n2)",
                         substituted="df = %s" % C.fmt(w["df"], 2), digits=2,
                         unit=info["unit"])
     low_id = book.make(w["low"], "Lower end of the interval", "d - half-width",
@@ -664,27 +716,33 @@ def compare(store, metric, cut, book, alpha, power):
                         digits=2, unit=info["unit"])
     df_id = book.make(
         w["df"], "Degrees of freedom (Welch)",
-        "df = (s1²/n1 + s2²/n2)² / ((s1²/n1)²/(n1-1) + (s2²/n2)²/(n2-1))",
+        "df = (s1^2/n1 + s2^2/n2)^2 / ((s1^2/n1)^2/(n1-1) + (s2^2/n2)^2/(n2-1))",
         substituted="n1 = %s, n2 = %s" % (book.text(n1_id), book.text(n2_id)), digits=2,
         note="Not n1+n2-2: the two sides are allowed to have different spreads.")
     p_id = book.make(
         p_text(w["p"]), "p (Welch)",
-        "t = d / sqrt(s1²/n1 + s2²/n2), p = 2 · (1 - CDF_t(|t|, df))",
+        "t = d / sqrt(s1^2/n1 + s2^2/n2), p = 2 * (1 - CDF_t(|t|, df))",
         substituted="t = %s on %s degrees of freedom" % (C.fmt(w["t"], 3),
                                                          book.text(df_id)),
-        digits=4, note="Assumes both sides are roughly symmetric.")
+        digits=None, note="Assumes both sides are roughly symmetric.")
     mw_id = book.make(
-        mw[1], "p (Mann-Whitney, exact)",
-        "p = twice the smaller tail, counting every arrangement",
-        substituted="%s against %s" % (book.text(n1_id), book.text(n2_id)), digits=4,
-        note="No distribution assumed. Two-sided p by doubling the smaller tail, the "
-             "convention R's wilcox.test uses.")
+        p_text(mw_p),
+        "p (Mann-Whitney, exact)" if mw_exact else "p (Mann-Whitney, with ties)",
+        "p = twice the smaller tail, counting every arrangement" if mw_exact
+        else "p = twice the smaller tail, from the normal approximation with the tie "
+             "correction",
+        substituted="%s against %s" % (book.text(n1_id), book.text(n2_id)), digits=None,
+        note=("No distribution assumed. Two-sided p by doubling the smaller tail, the "
+              "convention R's wilcox.test uses.") if mw_exact else
+             ("These records repeat values, so the exact count of arrangements is not "
+              "defined. The normal approximation with the tie correction is used instead, "
+              "which is why this p is approximate and the one beside it is not."))
     hl_id = book.make(hl, "Median pairwise difference",
-                      "median over all pairs of (after - before)", digits=2,
+                      "median over all pairs of (left - right)", digits=2,
                       unit=info["unit"],
                       note="The difference a reader gets from the middle of the data rather "
                            "than from two averages.")
-    d_id = book.make(d, "Standardised difference", "d = (x̄_after - x̄_before) / s_pooled",
+    d_id = book.make(d, "Standardised difference", "d = (mean(left) - mean(right)) / s_pooled",
                      substituted="%s / the pooled spread" % book.text(diff_id), digits=2,
                      note="The gap in units of the spread: under 0.2 small, around 0.5 "
                           "noticeable, above 0.8 large. Those labels are Cohen's convention, "
@@ -696,49 +754,63 @@ def compare(store, metric, cut, book, alpha, power):
                          "p_min = 2 / C(n1+n2, n1)",
                          substituted="2 / C(%s, %s)" % (C.fmt(n1 + n2, 0), C.fmt(n1, 0)),
                          digits=4)
-    calcs.append(floor_id)
+    two_id = book.make(P.mann_whitney_min_p(2, 2), "Smallest p at two against two",
+                       "p_min = 2 / C(4, 2)", digits=4)
+    calcs += [floor_id, two_id]
     caveats = [alpha_note(book, alpha, power),
                "Two records on each side is the floor, and at that size the smallest exact "
-               "p is %s." % book.span(book.make(P.mann_whitney_min_p(2, 2),
-                                                "Smallest p at two against two",
-                                                "p_min = 2 / C(4, 2)", digits=4))]
-    if floor >= alpha:
+               "p is %s." % book.span(two_id)]
+    if mw_exact and floor >= alpha:
         return _state("impossible",
-                      "%s and %s records cannot decide this." % (book.span(n1_id),
-                                                                 book.span(n2_id)),
+                      "%s and %s records cannot decide this." %
+                      (book.span(n1_id), book.span(n2_id)),
                       "The smallest two-sided p this test can reach at these counts is %s, "
                       "above his alpha. More records on one side or both is the only thing "
                       "that changes it." % book.span(floor_id), calcs, caveats)
-    if w["p"] < alpha or mw[1] < alpha:
+    if w["p"] < alpha or mw_p < alpha:
         state = "decided"
         headline = "The two sides differ by more than their own spread allows."
-        detail = ("The difference is %s, and the interval for it runs from %s to %s. Welch "
+        detail = ("%s minus %s is %s, and the interval for it runs from %s to %s. Welch "
                   "gives p = %s and the exact rank test gives p = %s." %
-                  (book.span(diff_id), book.span(low_id), book.span(high_id),
-                   book.span(p_id), book.span(mw_id)))
-        what = ("A third period, or records from a different platform mixed in, would "
-                "change what this compares.")
+                  (name_left, name_right, book.span(diff_id), book.span(low_id),
+                   book.span(high_id), book.span(p_id), book.span(mw_id)))
+        what = ("A third group, or records from a different period mixed in, would change "
+                "what this compares.")
     else:
         state = "noise"
         headline = "The two sides cannot be told apart at this count."
-        detail = ("The difference is %s, with an interval from %s to %s that contains zero. "
+        detail = ("%s minus %s is %s, with an interval from %s to %s that contains zero. "
                   "Welch gives p = %s and the exact rank test p = %s." %
-                  (book.span(diff_id), book.span(low_id), book.span(high_id),
-                   book.span(p_id), book.span(mw_id)))
+                  (name_left, name_right, book.span(diff_id), book.span(low_id),
+                   book.span(high_id), book.span(p_id), book.span(mw_id)))
         what = ("The interval says how big a real difference could still be hiding inside "
                 "this one.")
     return _state(state, headline, detail, calcs, caveats, what)
 
 
+def compare(store, metric, cut, book, alpha, power, platform=None):
+    """One platform's records before a date against its records from that date."""
+    view = View(store, metric, platform)
+    series = view.series()
+    left = [v for d, v, _ in series if d >= cut]
+    right = [v for d, v, _ in series if d < cut]
+    judgment = compare_values(left, right, view, "from %s" % cut, "before %s" % cut,
+                              book, alpha, power)
+    judgment["caveats"] = judgment["caveats"] + [
+        "This compares two periods of one platform's records; it is not a trend."]
+    return judgment
+
+
 # --------------------------------------------------------------- forecast
 
 
-def forecast(store, metric, book, alpha, power):
-    series = store.series(metric)
+def forecast(store, metric, book, alpha, power, platform=None):
+    view = View(store, metric, platform)
+    series = view.series()
     values = [v for _, v, _ in series]
     n = len(values)
     label = label_of(store, metric)
-    info = store.metric_info(metric)
+    info = view.info()
     if n < 5:
         n_id = count_calc(book, n, "Records available")
         need_id = book.make(5, "Records a forecast needs", "a shape cannot be read from "
@@ -746,7 +818,7 @@ def forecast(store, metric, book, alpha, power):
         return _state("impossible", "A forecast needs more than %s records." %
                       book.span(n_id), "%s records cannot show a shape." % book.span(n_id),
                       [n_id, need_id])
-    xs, unit, axis_note = x_axis(store.rows(metric))
+    xs, unit, axis_note = x_axis(view.rows())
     fit = T.ols(xs, values)
     pi = T.prediction_interval(fit, xs[-1] + 1, alpha)
     yhat_id = book.make(pi["yhat"], "Next record, best line", "ŷ = a + b·t",
@@ -784,15 +856,42 @@ def forecast(store, metric, book, alpha, power):
 # ------------------------------------------------------------------- all
 
 
-def judge_metric(store, metric, book, alpha, power):
-    series = store.series(metric)
-    out = {"metric": metric, "label": store.label(metric), "n": len(series), "judgments": []}
-    out["judgments"].append(("Level", level(store, metric, book, alpha, power)))
-    out["judgments"].append(("Trend", trend(store, metric, book, alpha, power)))
-    out["judgments"].append(("Newest record", latest(store, metric, book, alpha, power)))
-    out["judgments"].append(("What this data can see", limit(store, metric, book, alpha, power)))
-    out["judgments"].append(("One step ahead", forecast(store, metric, book, alpha, power)))
+def judge_metric(store, metric, book, alpha, power, platform=None):
+    """Every judgment for one metric on one platform.
+
+    platform=None means "his records for this metric", which is only safe when
+    they all come from the same platform; the caller decides, and the report
+    loops the platforms so a trend is never fitted across two populations.
+    """
+    view = View(store, metric, platform)
+    out = {"metric": metric, "platform": platform, "label": view.label(),
+           "n": len(view.series()), "judgments": []}
+    out["judgments"].append(("Level", level(store, metric, book, alpha, power, platform)))
+    out["judgments"].append(("Trend", trend(store, metric, book, alpha, power, platform)))
+    out["judgments"].append(("Newest record",
+                             latest(store, metric, book, alpha, power, platform=platform)))
+    out["judgments"].append(("What this data can see",
+                             limit(store, metric, book, alpha, power, platform=platform)))
+    out["judgments"].append(("One step ahead",
+                             forecast(store, metric, book, alpha, power, platform)))
     return out
+
+
+def compare_platforms(store, metric, a, b, book, alpha, power):
+    """Two platforms against each other, rather than a trend through both.
+
+    This is the honest single view across platforms: a comparison of one
+    platform's records with another's, which says on the card that the two are
+    different populations being compared, not one series.
+    """
+    view_a = View(store, metric, a)
+    view_b = View(store, metric, b)
+    left = [v for _, v, _ in view_a.series()]
+    right = [v for _, v, _ in view_b.series()]
+    name_a = a or "no platform"
+    name_b = b or "no platform"
+    judgment = compare_values(left, right, view_a, name_a, name_b, book, alpha, power)
+    return judgment
 
 
 def judge_ratio(store, key, book, alpha, power):

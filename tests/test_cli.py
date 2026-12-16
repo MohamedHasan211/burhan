@@ -95,7 +95,8 @@ class Cli(unittest.TestCase):
     def test_compare_splits_on_the_date(self):
         self.add_sample()
         _, out = run(["compare", "--metric", "reach", "--cut", "2026-12-06"], self.home)
-        self.assertIn("Records before the cut", out)
+        self.assertIn("minus", out)
+        self.assertIn("not a trend", out)
 
     def test_report_writes_a_file_and_checks_itself(self):
         self.add_sample()
