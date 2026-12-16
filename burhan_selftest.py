@@ -463,17 +463,82 @@ def _():
     shutil.rmtree(folder, ignore_errors=True)
 
 
-@check("a slope and both ends of its interval carry the same precision")
-def _():
+def _decimals(text):
+    """How many digits after the decimal point a rendered number carries."""
+    clean = text.replace(",", "").strip()
+    return len(clean.split(".")[1]) if "." in clean else 0
+
+
+def _rendered_report():
     store = sample_store()
-    book = C.Book(mode="text")
-    judgment = J.trend(store, "reach", book, 0.05, 0.8)
-    digits = set()
-    for calc_id in judgment["calcs"]:
-        calc = book.get(calc_id)
-        if calc.label.startswith("Slope") or calc.label == "Slope (Theil-Sen)":
-            digits.add(calc.digits)
-    assert len(digits) == 1, digits
+    book = C.Book(mode="html")
+    ids = Rep.record_calcs(store, book, store.rows("reach"), ["reach", "likes"])
+    judged = J.judge_metric(store, "reach", book, 0.05, 0.8)
+    compared = J.compare(store, "reach", "2026-12-07", book, 0.05, 0.8)
+    forecasted = J.forecast(store, "reach", book, 0.05, 0.8)
+    return Rep.build(store, book, [
+        {"title": "Reach", "metric": "reach", "row_ids": ids,
+         "table": Rep.table_for(store, book, "reach", ids),
+         "judgments": judged["judgments"] + [("Before and after", compared),
+                                             ("One step ahead", forecasted)]}],
+        {"version": "x", "generated": "now", "data_path": "x"})
+
+
+def _visible_sentences(html_text):
+    """The page's own sentences with the tags taken out, which is what he reads."""
+    body = re.sub(r"<details class=\"calc\".*?</details>", " ", html_text, flags=re.S)
+    body = re.sub(r"<[^>]+>", "", body)
+    return re.sub(r"[ \t]+", " ", body)
+
+
+@check("a slope and both ends of its interval carry the same precision on the page")
+def _():
+    """This check reads the rendered sentence, not the Calc objects.
+
+    The digits attribute can be right while the formatter trims the zeros away, and
+    then the page disagrees with the object that was checked. So the assertion is on
+    the text he would read.
+    """
+    text = _visible_sentences(_rendered_report())
+    pattern = re.compile(r"Theil-Sen slope is ([\-\d,]+(?:\.\d+)?).*?"
+                         r"from ([\-\d,]+(?:\.\d+)?).*?"
+                         r"to ([\-\d,]+(?:\.\d+)?)", re.S)
+    found = pattern.findall(text)
+    assert found, "no slope sentence on the page at all"
+    for estimate, low, high in found:
+        counts = {_decimals(estimate), _decimals(low), _decimals(high)}
+        assert len(counts) == 1, ("slope %s, interval %s to %s carries %s decimals"
+                                  % (estimate, low, high, sorted(counts)))
+        # a slope is chosen to carry two, four or five decimals; a rendered slope with
+        # fewer than two means the formatter trimmed a zero that was chosen
+        assert min(counts) >= 2, ("slope %s, interval %s to %s renders with %s decimals"
+                                  % (estimate, low, high, sorted(counts)))
+
+
+@check("a comparison card's difference and its interval ends carry one precision")
+def _():
+    text = _visible_sentences(_rendered_report())
+    pattern = re.compile(r"is ([\-\d,]+(?:\.\d+)?), and the interval for it runs from "
+                         r"([\-\d,]+(?:\.\d+)?) to ([\-\d,]+(?:\.\d+)?)")
+    found = pattern.findall(text)
+    assert found, "no comparison sentence on the page at all"
+    for diff, low, high in found:
+        counts = {_decimals(diff), _decimals(low), _decimals(high)}
+        assert len(counts) == 1, ("difference %s, interval %s to %s carries %s decimals"
+                                  % (diff, low, high, sorted(counts)))
+
+
+@check("a forecast's interval ends carry one precision")
+def _():
+    text = _visible_sentences(_rendered_report())
+    pattern = re.compile(r"interval for a single future record runs from "
+                         r"([\-\d,]+(?:\.\d+)?)[^.]*?to ([\-\d,]+(?:\.\d+)?)")
+    found = pattern.findall(text)
+    assert found, "no forecast sentence on the page at all"
+    for low, high in found:
+        counts = {_decimals(low), _decimals(high)}
+        assert len(counts) == 1, "interval %s to %s carries %s decimals" % (
+            low, high, sorted(counts))
 
 
 @check("a stricter alpha can turn a decided trend into noise")

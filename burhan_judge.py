@@ -273,7 +273,8 @@ def trend(store, metric, book, alpha, power, platform=None):
         sen["slope"], "Slope (Theil-Sen)",
         "slope = median over all pairs of (x_later - x_earlier) / (t_later - t_earlier)",
         substituted="the median of %s pairwise slopes" % book.text(pairs_id),
-        digits=slope_dp, unit="%s %s" % (info["unit"], unit) if info["unit"] else unit,
+        digits=slope_dp, fixed=True,
+        unit="%s %s" % (info["unit"], unit) if info["unit"] else unit,
         note="The median of every pairwise slope: one wild record cannot drag it the way "
              "it drags a least-squares line.")
     calcs = [n_id, pairs_id, s_id, var_id, z_id, p_id, slope_id]
@@ -283,11 +284,11 @@ def trend(store, metric, book, alpha, power, platform=None):
                          "C = z(0.975) · sqrt(var(S))", digits=2)
         low_id = book.make(sen["low"], "Slope: lower end", "Sen's interval",
                            substituted="the pairwise slope C/2 places from the bottom",
-                           digits=slope_dp,
+                           digits=slope_dp, fixed=True,
                            unit="%s %s" % (info["unit"], unit) if info["unit"] else unit)
         high_id = book.make(sen["high"], "Slope: upper end", "Sen's interval",
                             substituted="the pairwise slope C/2 places from the top",
-                            digits=slope_dp,
+                            digits=slope_dp, fixed=True,
                             unit="%s %s" % (info["unit"], unit) if info["unit"] else unit)
         calcs += [c_id, low_id, high_id]
     r2_id = book.make(
@@ -591,15 +592,15 @@ def ratio(store, key, book, alpha, power):
         lo_id = book.make(low * pct, "Lower end of the interval",
                           "Wilson: (p̂ + z²/2n ± z·sqrt(p̂(1-p̂)/n + z²/4n²)) / (1 + z²/n)",
                           substituted="z = %s, n = %s" % (C.fmt(z, 3), book.text(n_id)),
-                          digits=2, unit=unit)
+                          digits=2, fixed=True, unit=unit)
         hi_id = book.make(high * pct, "Upper end of the interval", "Wilson score interval",
                           substituted="z = %s, n = %s" % (C.fmt(z, 3), book.text(n_id)),
-                          digits=2, unit=unit)
+                          digits=2, fixed=True, unit=unit)
         cp_lo_id = book.make(cp_low * pct, "Lower end, exact",
                              "Clopper-Pearson: the beta quantile at alpha/2",
                              substituted="k = %s, n = %s" % (book.text(k_id),
                                                              book.text(n_id)),
-                             digits=2, unit=unit,
+                             digits=2, fixed=True, unit=unit,
                              note="Exact rather than approximate: it can be wider than Wilson "
                                   "when there are few records, and it cannot exclude the truth "
                                   "by construction.")
@@ -607,7 +608,7 @@ def ratio(store, key, book, alpha, power):
                              "Clopper-Pearson: the beta quantile at 1-alpha/2",
                              substituted="k = %s, n = %s" % (book.text(k_id),
                                                              book.text(n_id)),
-                             digits=2, unit=unit)
+                             digits=2, fixed=True, unit=unit)
         width_id = book.make((high - low) * pct, "Width of that interval",
                              "width = upper - lower",
                              substituted="%s - %s" % (C.fmt(high * pct, 2),
@@ -728,17 +729,17 @@ def compare_values(left, right, view, name_left, name_right, book, alpha, power)
         w["diff"], "Difference of means (%s - %s)" % (name_left, name_right),
         "d = mean(left) - mean(right)",
         substituted="%s - %s" % (book.text(mean_a_id), book.text(mean_b_id)),
-        digits=2, unit=info["unit"])
+        digits=2, fixed=True, unit=info["unit"])
     half_id = book.make(w["half"], "Half-width of the interval",
                         "t(1-alpha/2, df) * sqrt(s1^2/n1 + s2^2/n2)",
-                        substituted="df = %s" % C.fmt(w["df"], 2), digits=2,
+                        substituted="df = %s" % C.fmt(w["df"], 2), digits=2, fixed=True,
                         unit=info["unit"])
     low_id = book.make(w["low"], "Lower end of the interval", "d - half-width",
                        substituted="%s - %s" % (book.text(diff_id), book.text(half_id)),
-                       digits=2, unit=info["unit"])
+                       digits=2, fixed=True, unit=info["unit"])
     high_id = book.make(w["high"], "Upper end of the interval", "d + half-width",
                         substituted="%s + %s" % (book.text(diff_id), book.text(half_id)),
-                        digits=2, unit=info["unit"])
+                        digits=2, fixed=True, unit=info["unit"])
     df_id = book.make(
         w["df"], "Degrees of freedom (Welch)",
         "df = (s1^2/n1 + s2^2/n2)^2 / ((s1^2/n1)^2/(n1-1) + (s2^2/n2)^2/(n2-1))",
@@ -855,15 +856,15 @@ def forecast(store, metric, book, alpha, power, platform=None):
                         "t(1-α/2, n-2) · s · sqrt(1 + 1/n + (t0 - t̄)²/Σ(t-t̄)²)",
                         substituted="s = %s, n = %s" % (C.fmt(fit["se_resid"], 2),
                                                         C.fmt(n, 0)),
-                        digits=2, unit=info["unit"],
+                        digits=2, fixed=True, unit=info["unit"],
                         note="The three terms are the spread of the data, the uncertainty of "
                              "where the line sits, and how far ahead the step is.")
     low_id = book.make(pi["low"], "Lower end of the interval", "ŷ - half-width",
                        substituted="%s - %s" % (book.text(yhat_id), book.text(half_id)),
-                       digits=2, unit=info["unit"])
+                       digits=2, fixed=True, unit=info["unit"])
     high_id = book.make(pi["high"], "Upper end of the interval", "ŷ + half-width",
                         substituted="%s + %s" % (book.text(yhat_id), book.text(half_id)),
-                        digits=2, unit=info["unit"],
+                        digits=2, fixed=True, unit=info["unit"],
                         note="An interval for one future record, not for the line's average: "
                              "it is wide because a single record can land anywhere the spread "
                              "allows.")

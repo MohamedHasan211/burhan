@@ -7,8 +7,14 @@ every report checks that the screen obeys this.
 """
 
 
-def fmt(value, digits=3):
-    """Format the way the report shows it: thousands separators, no invented precision."""
+def fmt(value, digits=3, fixed=False):
+    """Format the way the report shows it: thousands separators, no invented precision.
+
+    fixed=False trims trailing zeros, because 80 and 80.00 mean the same thing and the
+    shorter one reads better. fixed=True keeps them, for the numbers whose decimals were
+    chosen deliberately: a slope beside its own interval must carry the same decimals as
+    the interval's ends, and a zero that was chosen is part of the number.
+    """
     if value is None:
         return "n/a"
     if isinstance(value, bool):
@@ -24,7 +30,7 @@ def fmt(value, digits=3):
     if abs(value) >= 1e12 or (value != 0 and abs(value) < 1e-6):
         return "{:.3e}".format(value)
     text = "{:,.{d}f}".format(float(value), d=digits)
-    if "." in text:
+    if "." in text and not fixed:
         text = text.rstrip("0").rstrip(".")
     return text or "0"
 
@@ -41,7 +47,7 @@ class Calc(object):
     """
 
     def __init__(self, label, formula, substituted="", steps=None, inputs=None,
-                 note="", digits=3, unit="", symbol="", group=""):
+                 note="", digits=3, unit="", symbol="", group="", fixed=False):
         self.id = None
         self.label = label
         self.formula = formula
@@ -53,6 +59,7 @@ class Calc(object):
         self.unit = unit
         self.symbol = symbol
         self.group = group
+        self.fixed = fixed
         self.value = None
 
     def set(self, value):
@@ -60,7 +67,7 @@ class Calc(object):
         return self
 
     def text(self):
-        return fmt(self.value, self.digits)
+        return fmt(self.value, self.digits, fixed=self.fixed)
 
     def with_unit(self):
         if self.unit and self.value is not None and not isinstance(self.value, str):
@@ -80,6 +87,7 @@ class Calc(object):
             "inputs": [{"name": i[0], "value": i[1], "source": i[2]} for i in self.inputs],
             "note": self.note,
             "digits": self.digits,
+            "fixed": self.fixed,
             "unit": self.unit,
             "group": self.group,
             "value": self.value,
