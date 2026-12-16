@@ -3,6 +3,7 @@ name: diag launcher
 # تشخيص فقط: ليه Burhan.cmd مش بيفتح النافذة على ويندوز.
 # مابيغيّرش أي ملف من الأداة، ومابينشرش حاجة، وصلاحية الجوب قراية بس.
 on:
+  push:
   workflow_dispatch:
 
 permissions:
